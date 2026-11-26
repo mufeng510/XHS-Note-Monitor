@@ -8,7 +8,7 @@ export interface DrainOptions {
   readonly now: Date;
   readonly limit?: number;
   /** 测试可注入发送函数；生产使用真实 HTTP */
-  readonly send?: (url: string, body: Record<string, unknown>, timeoutMs: number) => Promise<WebhookSendResult>;
+  readonly send?: (url: string, body: Record<string, unknown>, timeoutMs: number, format?: WebhookFormat) => Promise<WebhookSendResult>;
 }
 
 interface PendingRow {
@@ -76,7 +76,7 @@ export async function drain(db: Db, options: DrainOptions): Promise<WebhookSendR
       continue;
     }
 
-    const result = await send(appendQuery(url, rendered.urlQuery), rendered.body, timeoutMs);
+    const result = await send(appendQuery(url, rendered.urlQuery), rendered.body, timeoutMs, row.format);
     const retry = result.retryable && attempt < row.max_attempts;
     finish(db, row.id, result, attempt, retry, options.now);
     results.push(result);

@@ -106,6 +106,31 @@ test('真实 HTTP 发送：成功与服务端错误', async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
 });
 
+test('HTTP 200 但平台业务码失败时必须记为失败且不重试（错误文本不含密钥）', async () => {
+  const server = http.createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    // 企业微信无效 key 返回 HTTP 200 + errcode 93000
+    res.end('{"errcode":93000,"errmsg":"invalid webhook url"}');
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as AddressInfo).port;
+  const result = await sendWebhook(
+    `http://127.0.0.1:${port}/wecom`,
+    renderMessage('wecom', threshold).body,
+    3000,
+    'wecom'
+  );
+  assert.equal(result.ok, false);
+  assert.equal(result.httpStatus, 200);
+  assert.equal(result.retryable, false, 'invalid key is a config error, not retryable');
+  assert.match(result.error ?? '', /business error 93000/);
+  assert.equal((result.error ?? '').includes('invalid webhook url'), false, '不得回显响应正文');
+  // 不传 format 时保持旧的 HTTP-only 行为（向后兼容）
+  const legacy = await sendWebhook(`http://127.0.0.1:${port}/wecom`, renderMessage('wecom', threshold).body, 3000);
+  assert.equal(legacy.ok, true);
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+});
+
 test('超时被归类为可重试网络错误且错误文本不含 URL', async () => {
   const server = http.createServer(() => { /* never responds */ });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
