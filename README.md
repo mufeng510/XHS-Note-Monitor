@@ -35,9 +35,23 @@ npm run dist
 开发测试：
 
 ```powershell
-npm test          # 41 项测试
+npm test          # 54 项测试
 npm run typecheck # TypeScript 类型检查
 ```
+
+## CI 自动构建与发布
+
+`.github/workflows/release.yml` 在 `windows-latest` 上完成：`npm ci` → 原生模块重建 → 下载匹配 Chromium → `npm test` → `npm run dist` → 上传 artifact。
+
+- **手动构建**：在 GitHub 仓库 Actions 页面运行 `Build & Release`（`workflow_dispatch`），只产出安装包 artifact，不发布 Release。
+- **发布 Release**：推送 `v` 开头的标签即自动构建并发布安装包到 GitHub Releases：
+
+```powershell
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+发布需要仓库开启 Actions 的 `contents: write` 权限（workflow 已声明）。安装包未代码签名，下载时 Windows 可能提示「未知发布者」。
 
 ## 使用流程
 
