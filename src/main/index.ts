@@ -7,23 +7,51 @@ import { openDatabase, type Db } from '../storage/db';
 import {
   createAccount,
   dashboard,
+  deleteAccount,
   enqueueNotification,
   enqueueTask,
+  getNoteDetail,
   getSetting,
+  listAccountLogs,
   listAccounts,
+  listNotifications,
   listNotesInWindow,
   recoverOnStartup,
   seedSettings,
   setAccountStatus,
   setSetting,
-  SETTING_DEFAULTS
+  SETTING_DEFAULTS,
+  statsAccountReached,
+  statsAccountTrend,
+  statsDailyNew,
+  statsLikesRanking,
+  statsViewsRanking,
+  updateAccountRemark,
+  type NotificationStatusFilter
 } from '../storage/repository';
 import { Scheduler } from '../scheduler/scheduler';
-import { drain } from '../notification/service';
+import { drain, retryManually } from '../notification/service';
 
 let db: Db;
 let scheduler: Scheduler;
 const contexts = new Map<number, BrowserContext>();
+
+function dbFile(): string {
+  return path.join(app.getPath('userData'), 'monitor.db');
+}
+
+function backupDir(): string {
+  return path.join(app.getPath('userData'), 'backups');
+}
+
+function backupStamp(): string {
+  return new Date().toISOString().replace(/[:.]/g, '-');
+}
+
+function positiveInt(value: unknown): number | undefined {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : undefined;
+}
 
 function chromiumPath(): string | undefined {
   // 打包版：优先使用安装包内随附的 Chromium
@@ -58,6 +86,18 @@ async function openAccountContext(accountId: number, userDataDir: string): Promi
   });
   contexts.set(accountId, context);
   return context;
+}
+
+function startScheduler(): void {
+  scheduler = new Scheduler({
+    db,
+    openPage: async (accountId, userDataDir) => {
+      const context = await openAccountContext(accountId, userDataDir);
+      return context.pages()[0] ?? await context.newPage();
+    }
+  });
+  scheduler.start(60_000);
+  void scheduler.runNext(new Date());
 }
 
 function registerIpc(): void {
@@ -127,6 +167,50 @@ function registerIpc(): void {
     return db.prepare('SELECT ts, level, module, event, message FROM operation_logs ORDER BY ts DESC LIMIT 200').all();
   });
 
+  ipcMain.handle('notes:detail', (_event, notePk: number) => {
+    const pk = positiveInt(notePk);
+    return pk === undefined ? undefined : getNoteDetail(db, pk);
+  });
+
+  ipcMain.handle('stats:accountReached', (_event, limit?: number) =>
+    statsAccountReached(db, limit ?? 20)
+  );
+  ipcMain.handle('stats:viewsRanking', (_event, limit?: number) =>
+    statsViewsRanking(db, limit ?? 20)
+  );
+  ipcMain.handle('stats:likesRanking', (_event, limit?: number) =>
+    statsLikesRanking(db, limit ?? 20)
+  );
+  ipcMain.handle('stats:dailyNew', (_event, days?: number) =>
+    statsDailyNew(db, days ?? 10, new Date())
+  );
+  ipcMain.handle('stats:accountTrend', (_event, days?: number) =>
+    statsAccountTrend(db, days ?? 10, new Date())
+  );
+
+  ipcMain.handle('accounts:delete', (_event, id: number) => {
+    const accountId = positiveInt(id);
+    return accountId === undefined ? false : deleteAccount(db, accountId);
+  });
+  ipcMain.handle('accounts:updateRemark', (_event, id: number, remark: string | null) => {
+    const accountId = positiveInt(id);
+    return accountId === undefined ? false : updateAccountRemark(db, accountId, remark);
+  });
+  ipcMain.handle('accounts:logs', (_event, accountId: number) => {
+    const id = positiveInt(accountId);
+    return id === undefined ? [] : listAccountLogs(db, id);
+  });
+
+  ipcMain.handle('notifications:list', (_event, statusFilter?: NotificationStatusFilter) =>
+    listNotifications(db, statusFilter)
+  );
+  ipcMain.handle('notifications:retry', (_event, id: number) => {
+    const notificationId = positiveInt(id);
+    return notificationId === undefined
+      ? false
+      : retryManually(db, notificationId, new Date());
+  });
+
   ipcMain.handle('manual:checkAll', () => {
     const now = new Date().toISOString();
     let created = 0;
@@ -152,6 +236,46 @@ function registerIpc(): void {
     return drain(db, { now: new Date(), limit: 1 });
   });
 
+  ipcMain.handle('db:backup', async () => {
+    const dir = backupDir();
+    fs.mkdirSync(dir, { recursive: true });
+    const destination = path.join(dir, `manual-backup-${backupStamp()}.db`);
+    await db.backup(destination);
+    return destination;
+  });
+
+  // 破坏性操作：仅由 UI 显式调用；调用前 UI 必须二次确认。
+  ipcMain.handle('db:restore', async (_event, backupName: string) => {
+    const dir = backupDir();
+    const source = path.resolve(dir, path.basename(String(backupName)));
+    if (path.dirname(source) !== path.resolve(dir) || !source.endsWith('.db')) {
+      throw new Error('invalid backup file name');
+    }
+    if (!fs.existsSync(source)) throw new Error('backup file not found');
+
+    // 覆盖前先完整备份当前库，便于二次回滚。
+    fs.mkdirSync(dir, { recursive: true });
+    const safety = path.join(dir, `pre-restore-${backupStamp()}.db`);
+    await db.backup(safety);
+
+    scheduler.stop();
+    for (const context of contexts.values()) await context.close().catch(() => undefined);
+    contexts.clear();
+    db.close();
+
+    const file = dbFile();
+    fs.copyFileSync(source, file);
+    for (const suffix of ['-wal', '-shm']) {
+      const sidecar = `${file}${suffix}`;
+      if (fs.existsSync(sidecar)) fs.rmSync(sidecar, { force: true });
+    }
+    db = openDatabase({ filename: file, backupDir: dir });
+    seedSettings(db);
+    recoverOnStartup(db, new Date().toISOString());
+    startScheduler();
+    return safety;
+  });
+
   ipcMain.handle('note:open', (_event, url: string) => {
     if (/^https?:\/\//.test(url)) void shell.openExternal(url);
   });
@@ -174,22 +298,14 @@ function createWindow(): void {
 app.whenReady().then(() => {
   const userData = app.getPath('userData');
   fs.mkdirSync(userData, { recursive: true });
-  db = openDatabase({ filename: path.join(userData, 'monitor.db'), backupDir: path.join(userData, 'backups') });
+  db = openDatabase({ filename: dbFile(), backupDir: backupDir() });
   seedSettings(db);
   recoverOnStartup(db, new Date().toISOString());
   app.setLoginItemSettings({ openAtLogin: getSetting(db, 'autostart') === '1' });
 
-  scheduler = new Scheduler({
-    db,
-    openPage: async (accountId, userDataDir) => {
-      const context = await openAccountContext(accountId, userDataDir);
-      return context.pages()[0] ?? await context.newPage();
-    }
-  });
   registerIpc();
   createWindow();
-  scheduler.start(60_000);
-  void scheduler.runNext(new Date());
+  startScheduler();
 });
 
 app.on('window-all-closed', () => {

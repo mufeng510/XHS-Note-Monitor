@@ -6,6 +6,7 @@ import path from 'node:path';
 import { openDatabase } from '../src/storage/db';
 import { enqueueNotification, seedSettings, setSetting } from '../src/storage/repository';
 import { drain, retryManually } from '../src/notification/service';
+import { clearAccountAnomalyReminder, notifyAccountAnomaly } from '../src/notification/anomaly';
 import type { WebhookSendResult } from '../src/notification/types';
 
 function setup() {
@@ -125,5 +126,72 @@ test('crash recovery of sending notification preserves idempotency key', async (
   assert.equal(re.created, false);
   assert.equal(row(db, 'init:run-1').status, 'pending');
   db.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+function anomalyInput(now: Date) {
+  return {
+    accountId: 7,
+    nickname: '异常账号',
+    errorClass: 'captcha',
+    occurredAt: now.toISOString(),
+    now
+  };
+}
+
+test('account anomaly reminder deduplicates by account and local natural day', () => {
+  const { db, dir } = setup();
+  const morning = new Date(2026, 10, 26, 9, 0);
+  const evening = new Date(2026, 10, 26, 20, 0);
+
+  const first = notifyAccountAnomaly(db, anomalyInput(morning));
+  const second = notifyAccountAnomaly(db, anomalyInput(evening));
+
+  assert.equal(first.created, true);
+  assert.equal(second.created, false, 'same account + same local day must remind at most once');
+  assert.equal(first.key, second.key);
+  const rows = db
+    .prepare("SELECT notification_key, type FROM notifications WHERE type = 'account_error'")
+    .all() as Array<{ notification_key: string; type: string }>;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].notification_key, first.key);
+  db.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('recovery clears dedupe: same-day re-entry and the next day each create a fresh reminder', () => {
+  const { db, dir } = setup();
+  const day1Morning = new Date(2026, 10, 26, 9, 0);
+  const day1Evening = new Date(2026, 10, 26, 19, 0);
+  const day2 = new Date(2026, 10, 27, 9, 0);
+
+  const first = notifyAccountAnomaly(db, anomalyInput(day1Morning));
+  assert.equal(first.created, true);
+  assert.equal(notifyAccountAnomaly(db, anomalyInput(day1Evening)).created, false);
+
+  assert.equal(clearAccountAnomalyReminder(db, 7), true, 'recovery clears the dedupe marker');
+  assert.equal(clearAccountAnomalyReminder(db, 7), false, 'no pending anomaly: nothing to clear');
+
+  const afterRecovery = notifyAccountAnomaly(db, anomalyInput(day1Evening));
+  assert.equal(afterRecovery.created, true, 'same day after recovery must allow a fresh reminder');
+  assert.notEqual(afterRecovery.key, first.key);
+
+  const nextDay = notifyAccountAnomaly(db, anomalyInput(day2));
+  assert.equal(nextDay.created, true, 'cross-day anomaly must re-remind');
+  assert.notEqual(nextDay.key, afterRecovery.key);
+
+  assert.equal(
+    (db.prepare("SELECT COUNT(*) AS n FROM notifications WHERE type = 'account_error'").get() as { n: number }).n,
+    3
+  );
+  db.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('anomaly notification enqueue failure never throws into the collection path', () => {
+  const { db, dir } = setup();
+  db.close();
+  assert.doesNotThrow(() => notifyAccountAnomaly(db, anomalyInput(new Date(2026, 10, 26, 9, 0))));
+  assert.doesNotThrow(() => clearAccountAnomalyReminder(db, 7));
   fs.rmSync(dir, { recursive: true, force: true });
 });

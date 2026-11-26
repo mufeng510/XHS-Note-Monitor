@@ -93,11 +93,26 @@ export function listAccounts(db: Db): readonly AccountRow[] {
 }
 
 export function setAccountStatus(db: Db, id: number, status: string): void {
+  const previous = db.prepare('SELECT monitor_status FROM accounts WHERE id = ?').get(id) as
+    | { monitor_status: string }
+    | undefined;
   db.prepare('UPDATE accounts SET monitor_status = ?, updated_at = ? WHERE id = ?').run(
     status,
     new Date().toISOString(),
     id
   );
+  // 账号从异常态恢复时递增异常提醒代次：同一自然日再次异常可重新提醒，历史通知保留。
+  // 与 notification/anomaly.ts 的 clearAccountAnomalyReminder 保持同一键约定且幂等。
+  if (status === 'active' && previous && previous.monitor_status !== 'active') {
+    const pendingKey = `account_error_pending:${id}`;
+    if (getSetting(db, pendingKey) === '1') {
+      const generationKey = `account_error_generation:${id}`;
+      const raw = getSetting(db, generationKey);
+      const current = raw === undefined ? 0 : Number(raw);
+      setSetting(db, generationKey, String(Number.isFinite(current) ? current + 1 : 1));
+      setSetting(db, pendingKey, '0');
+    }
+  }
 }
 
 export interface NoteInput {
@@ -386,8 +401,8 @@ export function claimNextTask(db: Db, now: string): TaskClaim | undefined {
       | undefined;
     if (!row) return undefined;
     db.prepare(
-      "UPDATE monitoring_tasks SET status = 'running', locked_at = ?, started_at = COALESCE(started_at, ?) WHERE id = ?"
-    ).run(now, now, row.id);
+      "UPDATE monitoring_tasks SET status = 'running', attempts = ?, locked_at = ?, started_at = COALESCE(started_at, ?) WHERE id = ?"
+    ).run(row.attempts + 1, now, now, row.id);
     return {
       id: row.id,
       accountId: row.account_id,
@@ -491,4 +506,337 @@ export function dashboard(db: Db): DashboardSummary {
     )
     .get() as DashboardSummary;
   return row;
+}
+
+// ---------------------------------------------------------------------------
+// 笔记详情、账号操作与统计查询（供 IPC / 管理后台只读使用）
+// ---------------------------------------------------------------------------
+
+/** 笔记详情基础信息；deleted_at 非空（软删除）的账号仍可显示历史。 */
+export interface NoteDetailBase {
+  readonly id: number;
+  readonly account_id: number;
+  readonly nickname: string;
+  readonly platform_note_id: string;
+  readonly title: string | null;
+  readonly note_url: string | null;
+  readonly cover_url: string | null;
+  readonly published_at: string | null;
+  readonly current_status: string;
+  readonly latest_views: number | null;
+  readonly latest_likes: number | null;
+  readonly first_seen_at: string;
+  readonly last_collected_at: string | null;
+}
+
+export interface NoteDetailSnapshot {
+  readonly id: number;
+  readonly task_id: number | null;
+  readonly collected_at: string;
+  readonly views: number | null;
+  readonly likes: number | null;
+  readonly comments: number | null;
+  readonly collects: number | null;
+  readonly shares: number | null;
+  readonly source: string;
+  readonly collect_status: string;
+}
+
+export interface NoteDetailThresholdEvent {
+  readonly id: number;
+  readonly first_reached_at: string;
+  readonly views_at_reach: number | null;
+  readonly likes_at_reach: number | null;
+  readonly reach_reason: string;
+  readonly threshold_views: number;
+  readonly threshold_likes: number;
+  readonly snapshot_id: number | null;
+  readonly notification_id: number | null;
+  readonly created_at: string;
+}
+
+export interface NoteDetailNotification {
+  readonly id: number;
+  readonly notification_key: string;
+  readonly type: string;
+  readonly format: string;
+  readonly status: string;
+  readonly payload_json: string;
+  readonly scheduled_at: string;
+  readonly attempt_count: number;
+  readonly max_attempts: number;
+  readonly sent_at: string | null;
+  readonly last_error: string | null;
+  readonly http_status: number | null;
+}
+
+export interface NoteDetail {
+  readonly note: NoteDetailBase;
+  readonly snapshots: readonly NoteDetailSnapshot[];
+  readonly thresholdEvents: readonly NoteDetailThresholdEvent[];
+  readonly notifications: readonly NoteDetailNotification[];
+}
+
+/**
+ * 笔记详情：基础信息 + 完整快照历史 + 达标事件 + 关联通知。
+ * 通知既通过 threshold_events.notification_id 关联，也通过 note_ids_json
+ * 关联（初始化汇总一条通知承载多篇笔记）。
+ */
+export function getNoteDetail(db: Db, notePk: number): NoteDetail | undefined {
+  const note = db
+    .prepare(
+      `SELECT n.id, n.account_id, a.nickname, n.platform_note_id, n.title, n.note_url,
+              n.cover_url, n.published_at, n.current_status, n.latest_views, n.latest_likes,
+              n.first_seen_at, n.last_collected_at
+       FROM notes n JOIN accounts a ON a.id = n.account_id WHERE n.id = ?`
+    )
+    .get(notePk) as NoteDetailBase | undefined;
+  if (!note) return undefined;
+
+  const snapshots = db
+    .prepare(
+      `SELECT id, task_id, collected_at, views, likes, comments, collects, shares,
+              source, collect_status
+       FROM note_snapshots WHERE note_id = ? ORDER BY collected_at, id`
+    )
+    .all(notePk) as NoteDetailSnapshot[];
+  const thresholdEvents = db
+    .prepare(
+      `SELECT id, first_reached_at, views_at_reach, likes_at_reach, reach_reason,
+              threshold_views, threshold_likes, snapshot_id, notification_id, created_at
+       FROM threshold_events WHERE note_id = ? ORDER BY first_reached_at, id`
+    )
+    .all(notePk) as NoteDetailThresholdEvent[];
+  const notifications = db
+    .prepare(
+      `SELECT id, notification_key, type, format, status, payload_json, scheduled_at,
+              attempt_count, max_attempts, sent_at, last_error, http_status
+       FROM notifications
+       WHERE id IN (SELECT notification_id FROM threshold_events
+                    WHERE note_id = ? AND notification_id IS NOT NULL)
+          OR EXISTS (SELECT 1 FROM json_each(note_ids_json) WHERE value = ?)
+       ORDER BY id`
+    )
+    .all(notePk, notePk) as NoteDetailNotification[];
+
+  return { note, snapshots, thresholdEvents, notifications };
+}
+
+/** taskbook §5：删除账号默认保留历史。按既有软删除约定只置 deleted_at。 */
+export function deleteAccount(db: Db, id: number): boolean {
+  const ts = new Date().toISOString();
+  const result = db
+    .prepare('UPDATE accounts SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL')
+    .run(ts, ts, id);
+  return result.changes === 1;
+}
+
+export function updateAccountRemark(db: Db, id: number, remark: string | null): boolean {
+  const result = db
+    .prepare('UPDATE accounts SET remark = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL')
+    .run(remark, new Date().toISOString(), id);
+  return result.changes === 1;
+}
+
+export interface AccountLogRow {
+  readonly id: number;
+  readonly ts: string;
+  readonly level: string;
+  readonly module: string;
+  readonly account_id: number | null;
+  readonly note_id: number | null;
+  readonly event: string;
+  readonly message: string;
+  readonly detail_json: string | null;
+}
+
+/** 账号监控日志：operation_logs 按账号过滤，最新在前。 */
+export function listAccountLogs(db: Db, accountId: number, limit = 200): readonly AccountLogRow[] {
+  return db
+    .prepare(
+      `SELECT id, ts, level, module, account_id, note_id, event, message, detail_json
+       FROM operation_logs WHERE account_id = ? ORDER BY ts DESC, id DESC LIMIT ?`
+    )
+    .all(accountId, clampLimit(limit, 200)) as AccountLogRow[];
+}
+
+export type NotificationStatusFilter =
+  | 'pending'
+  | 'sending'
+  | 'sent'
+  | 'failed'
+  | 'cancelled'
+  | 'all';
+
+const NOTIFICATION_STATUS_FILTERS: readonly NotificationStatusFilter[] = [
+  'pending', 'sending', 'sent', 'failed', 'cancelled', 'all'
+];
+
+export interface NotificationRow {
+  readonly id: number;
+  readonly notification_key: string;
+  readonly type: string;
+  readonly format: string;
+  readonly status: string;
+  readonly payload_json: string;
+  readonly scheduled_at: string;
+  readonly attempt_count: number;
+  readonly max_attempts: number;
+  readonly created_at: string;
+  readonly sent_at: string | null;
+  readonly last_error: string | null;
+  readonly http_status: number | null;
+}
+
+/** 通知记录列表；可选状态过滤用于失败通知查看与人工重试。 */
+export function listNotifications(
+  db: Db,
+  statusFilter: NotificationStatusFilter | undefined = undefined,
+  limit = 200
+): readonly NotificationRow[] {
+  if (statusFilter !== undefined && !NOTIFICATION_STATUS_FILTERS.includes(statusFilter)) {
+    throw new Error(`invalid notification status filter: ${statusFilter}`);
+  }
+  const where = statusFilter && statusFilter !== 'all' ? 'WHERE status = ?' : '';
+  const params: Array<string | number> =
+    statusFilter && statusFilter !== 'all'
+      ? [statusFilter, clampLimit(limit, 200)]
+      : [clampLimit(limit, 200)];
+  return db
+    .prepare(
+      `SELECT id, notification_key, type, format, status, payload_json, scheduled_at,
+              attempt_count, max_attempts, created_at, sent_at, last_error, http_status
+       FROM notifications ${where} ORDER BY created_at DESC, id DESC LIMIT ?`
+    )
+    .all(...params) as NotificationRow[];
+}
+
+export interface AccountReachedRow {
+  readonly account_id: number;
+  readonly nickname: string;
+  readonly reached_count: number;
+}
+
+/** 各账号达标笔记数量排行；含零达标账号，软删除账号的历史也计入。 */
+export function statsAccountReached(db: Db, limit = 20): readonly AccountReachedRow[] {
+  return db
+    .prepare(
+      `SELECT a.id AS account_id, a.nickname, COUNT(te.id) AS reached_count
+       FROM accounts a
+       LEFT JOIN notes n ON n.account_id = a.id
+       LEFT JOIN threshold_events te ON te.note_id = n.id
+       GROUP BY a.id ORDER BY reached_count DESC, a.id LIMIT ?`
+    )
+    .all(clampLimit(limit, 20)) as AccountReachedRow[];
+}
+
+export interface NoteRankingRow {
+  readonly id: number;
+  readonly account_id: number;
+  readonly nickname: string;
+  readonly platform_note_id: string;
+  readonly title: string | null;
+  readonly note_url: string | null;
+  readonly current_status: string;
+  readonly latest_views: number | null;
+  readonly latest_likes: number | null;
+}
+
+/** 笔记浏览量排行（NULL 值不参与，缺失不视为 0）。 */
+export function statsViewsRanking(db: Db, limit = 20): readonly NoteRankingRow[] {
+  return rankingBy(db, 'latest_views', limit);
+}
+
+/** 笔记点赞数排行（NULL 值不参与，缺失不视为 0）。 */
+export function statsLikesRanking(db: Db, limit = 20): readonly NoteRankingRow[] {
+  return rankingBy(db, 'latest_likes', limit);
+}
+
+function rankingBy(db: Db, column: 'latest_views' | 'latest_likes', limit: number): readonly NoteRankingRow[] {
+  return db
+    .prepare(
+      `SELECT n.id, n.account_id, a.nickname, n.platform_note_id, n.title, n.note_url,
+              n.current_status, n.latest_views, n.latest_likes
+       FROM notes n JOIN accounts a ON a.id = n.account_id
+       WHERE n.${column} IS NOT NULL
+       ORDER BY n.${column} DESC, n.id LIMIT ?`
+    )
+    .all(clampLimit(limit, 20)) as NoteRankingRow[];
+}
+
+export interface DailyReachedRow {
+  /** 本地自然日 YYYY-MM-DD */
+  readonly day: string;
+  readonly count: number;
+}
+
+/** 最近 days 个本地自然日的每日新增达标数（只返回有达标的日期）。 */
+export function statsDailyNew(
+  db: Db,
+  days = 10,
+  now: Date = new Date()
+): readonly DailyReachedRow[] {
+  const range = localDayRange(days, now);
+  return db
+    .prepare(
+      `SELECT date(first_reached_at) AS day, COUNT(*) AS count
+       FROM threshold_events
+       WHERE date(first_reached_at) BETWEEN ? AND ?
+       GROUP BY date(first_reached_at) ORDER BY day`
+    )
+    .all(range.start, range.end) as DailyReachedRow[];
+}
+
+export interface AccountTrendRow {
+  /** 本地自然日 YYYY-MM-DD */
+  readonly day: string;
+  readonly account_id: number;
+  readonly nickname: string;
+  readonly note_count: number;
+  readonly snapshot_count: number;
+  readonly total_views: number;
+  readonly total_likes: number;
+}
+
+/** 各账号笔记数据变化趋势：按账号 + 自然日汇总快照浏览量/点赞数。 */
+export function statsAccountTrend(
+  db: Db,
+  days = 10,
+  now: Date = new Date()
+): readonly AccountTrendRow[] {
+  const range = localDayRange(days, now);
+  return db
+    .prepare(
+      `SELECT date(s.collected_at) AS day, a.id AS account_id, a.nickname,
+              COUNT(DISTINCT n.id) AS note_count, COUNT(s.id) AS snapshot_count,
+              COALESCE(SUM(s.views), 0) AS total_views,
+              COALESCE(SUM(s.likes), 0) AS total_likes
+       FROM note_snapshots s
+       JOIN notes n ON n.id = s.note_id
+       JOIN accounts a ON a.id = n.account_id
+       WHERE date(s.collected_at) BETWEEN ? AND ?
+       GROUP BY date(s.collected_at), a.id ORDER BY day, a.id`
+    )
+    .all(range.start, range.end) as AccountTrendRow[];
+}
+
+function clampLimit(value: number, fallback: number): number {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.max(1, Math.min(500, Math.trunc(parsed)));
+}
+
+function clampDays(value: number, fallback: number): number {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.max(1, Math.min(365, Math.trunc(parsed)));
+}
+
+function localDayRange(days: number, now: Date): { readonly start: string; readonly end: string } {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (clampDays(days, 10) - 1));
+  return {
+    start: `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`,
+    end: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+  };
 }

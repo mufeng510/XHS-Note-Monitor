@@ -8,9 +8,9 @@
   :root { --bg:#f6f7f9; --card:#fff; --line:#e5e7eb; --text:#1f2937; --muted:#6b7280; --red:#ff2442; --green:#16a34a; }
   * { box-sizing:border-box; }
   body { margin:0; font-family:"Segoe UI","Microsoft YaHei",sans-serif; background:var(--bg); color:var(--text); font-size:14px; }
-  header { display:flex; align-items:center; gap:16px; padding:14px 22px; background:var(--card); border-bottom:1px solid var(--line); }
+  header { display:flex; align-items:center; gap:16px; padding:14px 22px; background:var(--card); border-bottom:1px solid var(--line); flex-wrap:wrap; }
   header h1 { font-size:17px; margin:0; color:var(--red); }
-  nav { display:flex; gap:6px; }
+  nav { display:flex; gap:6px; flex-wrap:wrap; }
   nav button { border:0; background:transparent; padding:8px 14px; border-radius:6px; cursor:pointer; color:var(--muted); }
   nav button.active { background:#fff0f3; color:var(--red); font-weight:600; }
   main { padding:20px 24px; }
@@ -21,68 +21,203 @@
   .stat b { display:block; font-size:26px; margin-top:6px; }
   .stat span { color:var(--muted); }
   table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
-  th,td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); }
-  th { color:var(--muted); font-weight:500; background:#fafafa; }
+  th,td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:500; background:#fafafa; white-space:nowrap; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px; margin-bottom:16px; }
   label { display:inline-block; min-width:180px; margin:8px 0; }
   input { padding:7px 10px; border:1px solid var(--line); border-radius:6px; width:220px; }
+  select { padding:7px 8px; border:1px solid var(--line); border-radius:6px; background:#fff; }
   button.primary { background:var(--red); color:#fff; border:0; border-radius:6px; padding:8px 16px; cursor:pointer; }
   button.secondary { background:#fff; border:1px solid var(--line); border-radius:6px; padding:7px 12px; cursor:pointer; }
+  button.link { border:0; background:transparent; color:#2563eb; cursor:pointer; padding:2px 4px; }
+  button.link.danger { color:var(--red); }
   a { color:#2563eb; text-decoration:none; }
   .muted { color:var(--muted); }
   .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:10px 0; }
+  .filter-grid { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .filter-grid label { min-width:auto; margin:0; }
+  .filter-grid input[type="date"] { width:150px; }
+  .table-wrap { overflow-x:auto; }
+  .stats-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:14px; }
+  .chart-box { border:1px solid var(--line); border-radius:8px; padding:10px; margin:10px 0; }
+  .chart-box h4 { margin:0 0 6px; font-size:13px; color:var(--muted); }
+  .modal { position:fixed; inset:0; background:rgba(17,24,39,.5); display:flex; align-items:center; justify-content:center; padding:24px; z-index:50; }
+  .modal[hidden] { display:none; }
+  .modal-content { background:var(--card); border-radius:12px; padding:20px; width:min(920px,100%); max-height:86vh; overflow:auto; box-shadow:0 10px 40px rgba(0,0,0,.2); }
+  .modal-content.small { width:min(460px,100%); }
+  .modal-head { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px; }
+  .modal-head h2 { font-size:18px; margin:0; }
   pre { background:#111827; color:#e5e7eb; padding:14px; border-radius:8px; overflow:auto; max-height:420px; }
+  .result { min-height:20px; color:var(--muted); margin-top:6px; }
 </style>
 </head>
 <body>
 <header>
   <h1>XHS Note Monitor</h1>
-  <nav>
-    <button data-tab="dashboard" class="active">仪表盘</button>
-    <button data-tab="notes">达标笔记</button>
-    <button data-tab="window-notes">按天数看笔记</button>
-    <button data-tab="accounts">账号管理</button>
-    <button data-tab="settings">系统设置</button>
-    <button data-tab="logs">日志</button>
+  <nav aria-label="主导航">
+    <button data-tab="dashboard" class="active" aria-controls="dashboard">仪表盘</button>
+    <button data-tab="notes" aria-controls="notes">达标笔记</button>
+    <button data-tab="note-manager" aria-controls="note-manager">笔记管理</button>
+    <button data-tab="stats-page" aria-controls="stats-page">数据统计</button>
+    <button data-tab="window-notes" aria-controls="window-notes">按天数看笔记</button>
+    <button data-tab="accounts" aria-controls="accounts">账号管理</button>
+    <button data-tab="notifications" aria-controls="notifications">通知管理</button>
+    <button data-tab="settings" aria-controls="settings">系统设置</button>
+    <button data-tab="logs" aria-controls="logs">日志</button>
   </nav>
 </header>
 <main>
   <section id="dashboard" class="active"><div class="stats" id="stats"></div></section>
-  <section id="notes"><div class="card"><div class="row"><button class="secondary" id="refresh-notes">刷新</button></div></div><table id="notes-table"><thead><tr><th>封面</th><th>标题</th><th>账号</th><th>发布时间</th><th>浏览量</th><th>点赞</th><th>达标原因</th><th>首次达标</th></tr></thead><tbody></tbody></table></section>
+
+  <section id="notes">
+    <div class="card">
+      <div class="filter-grid">
+        <label for="notes-account-filter">账号</label><select id="notes-account-filter"><option value="">全部账号</option></select>
+        <label for="notes-date-from">起始日期</label><input id="notes-date-from" type="date">
+        <label for="notes-date-to">结束日期</label><input id="notes-date-to" type="date">
+        <label for="notes-sort">排序</label>
+        <select id="notes-sort">
+          <option value="first_desc">首次达标（新→旧）</option>
+          <option value="first_asc">首次达标（旧→新）</option>
+          <option value="views_desc">浏览量（高→低）</option>
+          <option value="views_asc">浏览量（低→高）</option>
+          <option value="likes_desc">点赞数（高→低）</option>
+          <option value="likes_asc">点赞数（低→高）</option>
+        </select>
+        <label for="notes-search">标题搜索</label><input id="notes-search" placeholder="输入标题关键词" style="width:160px">
+        <button class="primary" data-action="apply-notes-filter">筛选</button>
+        <button class="secondary" data-action="reset-notes-filter">重置</button>
+        <button class="secondary" data-action="refresh-notes">刷新</button>
+        <span class="muted" id="notes-count"></span>
+      </div>
+    </div>
+    <div class="table-wrap"><table id="notes-table"><thead><tr><th>封面</th><th>标题</th><th>账号</th><th>发布时间</th><th>浏览量</th><th>点赞</th><th>达标原因</th><th>首次达标</th><th>状态</th><th>原文</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section id="note-manager">
+    <div class="card"><div class="filter-grid">
+      <label for="manager-status">状态</label>
+      <select id="manager-status">
+        <option value="all">全部</option>
+        <option value="monitoring">正在监控（未达标）</option>
+        <option value="reached">已达标</option>
+        <option value="not_reached">未达标</option>
+        <option value="expired">已过期</option>
+        <option value="unavailable">已删除或不可访问</option>
+        <option value="collect_error">采集异常</option>
+      </select>
+      <label for="manager-account">账号</label><select id="manager-account"><option value="">全部账号</option></select>
+      <button class="secondary" data-action="refresh-note-manager">刷新</button>
+      <span class="muted" id="manager-count"></span>
+    </div><p class="muted">展示最近 3650 个自然日的笔记与全部达标笔记；点击标题查看详情。</p></div>
+    <div class="table-wrap"><table id="manager-table"><thead><tr><th>标题</th><th>账号</th><th>发布时间</th><th>浏览量</th><th>点赞数</th><th>状态</th><th>首次达标</th><th>达标原因</th><th>原文</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section id="stats-page">
+    <div class="card"><div class="row"><button class="secondary" data-action="refresh-stats">刷新</button></div></div>
+    <div class="stats-grid">
+      <div class="card"><h3>各账号达标笔记数量排行</h3><div id="stats-account-reached"></div></div>
+      <div class="card"><h3>笔记浏览量排行</h3><div id="stats-views-ranking"></div></div>
+      <div class="card"><h3>笔记点赞数排行</h3><div id="stats-likes-ranking"></div></div>
+      <div class="card"><h3>每日新增达标笔记</h3><div id="stats-daily-new"></div></div>
+      <div class="card"><h3>各账号笔记数据变化趋势</h3><div id="stats-account-trend"></div></div>
+    </div>
+  </section>
+
   <section id="window-notes">
     <div class="card"><div class="row">
-      <label>最近</label><input id="window-days" type="number" value="10" style="width:80px"><label>个自然日</label>
-      <button class="primary" id="refresh-window-notes">查看</button>
+      <label for="window-days">最近</label><input id="window-days" type="number" value="10" style="width:80px"><label for="window-days">个自然日</label>
+      <button class="primary" data-action="refresh-window-notes">查看</button>
       <span class="muted" id="window-range"></span>
     </div></div>
-    <table id="window-notes-table"><thead><tr><th>发布时间</th><th>标题</th><th>账号</th><th>浏览量</th><th>点赞数</th><th>状态</th></tr></thead><tbody></tbody></table>
+    <div class="table-wrap"><table id="window-notes-table"><thead><tr><th>发布时间</th><th>标题</th><th>账号</th><th>浏览量</th><th>点赞数</th><th>状态</th><th>原文</th></tr></thead><tbody></tbody></table></div>
   </section>
+
   <section id="accounts">
-    <div class="card"><div class="row"><input id="new-nickname" placeholder="账号昵称"><button class="primary" id="add-account">添加账号</button><button class="secondary" id="check-all">手动检查全部</button></div><p class="muted">添加后请点击「打开浏览器」完成人工登录；请勿在自动化中绕过验证码。</p></div>
-    <table id="accounts-table"><thead><tr><th>ID</th><th>昵称</th><th>登录状态</th><th>监控状态</th><th>操作</th></tr></thead><tbody></tbody></table>
+    <div class="card"><div class="row"><input id="new-nickname" placeholder="账号昵称" aria-label="账号昵称"><button class="primary" data-action="add-account">添加账号</button><button class="secondary" data-action="check-all">手动检查全部</button></div><p class="muted">添加后请点击「打开浏览器」完成人工登录；请勿在自动化中绕过验证码。</p><p class="result" id="account-action-result" role="status"></p></div>
+    <div class="table-wrap"><table id="accounts-table"><thead><tr><th>ID</th><th>昵称</th><th>备注</th><th>登录状态</th><th>监控状态</th><th>最近成功</th><th>最近异常</th><th>监控笔记数</th><th>操作</th></tr></thead><tbody></tbody></table></div>
   </section>
+
+  <section id="notifications">
+    <div class="card"><div class="filter-grid">
+      <label for="notification-status">状态</label>
+      <select id="notification-status">
+        <option value="">全部</option><option value="failed">失败</option><option value="pending">待发送</option>
+        <option value="sending">发送中</option><option value="sent">已发送</option><option value="cancelled">已取消</option>
+      </select>
+      <button class="secondary" data-action="refresh-notifications">刷新</button>
+      <span class="muted" id="notification-count"></span>
+    </div></div>
+    <div class="table-wrap"><table id="notifications-table"><thead><tr><th>ID</th><th>类型</th><th>状态</th><th>计划时间</th><th>尝试次数</th><th>最近错误</th><th>关联笔记</th><th>操作</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
   <section id="settings">
     <div class="card">
       <h3>监控与阈值</h3>
-      <label>浏览量阈值（严格大于）</label><input id="threshold_views" type="number"><br>
-      <label>点赞数阈值（严格大于）</label><input id="threshold_likes" type="number"><br>
-      <label>监控天数（自然日）</label><input id="monitor_days" type="number"><br>
-      <label>监控开始时间</label><input id="monitor_start_time"><br>
-      <label>监控结束时间</label><input id="monitor_end_time"><br>
-      <button class="primary" id="save-basic">保存</button>
+      <label for="threshold_views">浏览量阈值（严格大于）</label><input id="threshold_views" type="number"><br>
+      <label for="threshold_likes">点赞数阈值（严格大于）</label><input id="threshold_likes" type="number"><br>
+      <label for="monitor_days">监控天数（自然日）</label><input id="monitor_days" type="number"><br>
+      <label for="monitor_start_time">监控开始时间</label><input id="monitor_start_time"><br>
+      <label for="monitor_end_time">监控结束时间</label><input id="monitor_end_time"><br>
+      <button class="primary" data-action="save-basic">保存</button>
     </div>
     <div class="card">
       <h3>Webhook</h3>
-      <label>URL</label><input id="webhook_url" style="width:420px"><br>
-      <label>消息格式</label><select id="webhook_format"><option value="generic_json">通用 JSON</option><option value="wecom">企业微信</option><option value="feishu">飞书</option><option value="dingtalk">钉钉</option></select><br>
-      <label>启用通知</label><input id="webhook_enabled" type="checkbox"><br>
-      <div class="row"><button class="primary" id="save-webhook">保存</button><button class="secondary" id="test-webhook">发送测试消息</button></div>
+      <label for="webhook_url">URL</label><input id="webhook_url" style="width:420px"><br>
+      <label for="webhook_format">消息格式</label><select id="webhook_format"><option value="generic_json">通用 JSON</option><option value="wecom">企业微信</option><option value="feishu">飞书</option><option value="dingtalk">钉钉</option></select><br>
+      <label for="webhook_timeout_ms">连接超时（毫秒）</label><input id="webhook_timeout_ms" type="number" min="1"><br>
+      <label for="webhook_max_attempts">最大发送次数</label><input id="webhook_max_attempts" type="number" min="1"><br>
+      <label for="webhook_enabled">启用通知</label><input id="webhook_enabled" type="checkbox"><br>
+      <div class="row"><button class="primary" data-action="save-webhook">保存</button><button class="secondary" data-action="test-webhook">发送测试消息</button></div>
       <p class="muted" id="webhook-result"></p>
     </div>
-    <div class="card"><label>开机自动启动</label><input id="autostart" type="checkbox"><button class="secondary" id="save-autostart">保存</button></div>
+    <div class="card">
+      <h3>日志设置</h3>
+      <label for="log_level">日志级别</label><select id="log_level"><option value="debug">debug</option><option value="info">info</option><option value="warn">warn</option><option value="error">error</option></select>
+      <button class="primary" data-action="save-log">保存</button><span class="result" id="log-result" role="status"></span>
+    </div>
+    <div class="card">
+      <h3>数据库备份与恢复</h3>
+      <div class="row"><button class="secondary" data-action="backup-db">备份数据库</button><input id="restore-path" placeholder="备份文件路径" style="width:340px" aria-label="备份文件路径"><button class="secondary" data-action="restore-db">从备份恢复</button></div>
+      <p class="result" id="db-result" role="status"></p>
+      <p class="muted">恢复会覆盖当前数据库，操作前请确认已备份。Webhook 密钥不会显示或在此处修改。</p>
+    </div>
+    <div class="card"><label for="autostart">开机自动启动</label><input id="autostart" type="checkbox"><button class="secondary" data-action="save-autostart">保存</button></div>
   </section>
-  <section id="logs"><div class="row"><button class="secondary" id="refresh-logs">刷新</button></div><pre id="log-view"></pre></section>
+
+  <section id="logs"><div class="row"><button class="secondary" data-action="refresh-logs">刷新</button></div><pre id="log-view"></pre></section>
 </main>
+
+<div id="detail-modal" class="modal" hidden>
+  <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+    <div class="modal-head"><h2 id="detail-title">笔记详情</h2><button class="secondary" data-action="close-detail" aria-label="关闭详情">×</button></div>
+    <div id="detail-content"></div>
+  </div>
+</div>
+
+<div id="confirm-modal" class="modal" hidden>
+  <div class="modal-content small" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="modal-head"><h2 id="confirm-title">确认</h2><button class="secondary" data-action="close-confirm" aria-label="关闭">×</button></div>
+    <p id="confirm-message"></p>
+    <div class="row"><button class="primary" data-action="confirm-ok">确定</button><button class="secondary" data-action="close-confirm">取消</button></div>
+  </div>
+</div>
+
+<div id="remark-modal" class="modal" hidden>
+  <div class="modal-content small" role="dialog" aria-modal="true" aria-labelledby="remark-title">
+    <div class="modal-head"><h2 id="remark-title">编辑账号备注</h2><button class="secondary" data-action="close-remark" aria-label="关闭">×</button></div>
+    <label for="remark-input">备注</label><input id="remark-input" style="width:100%">
+    <div class="row"><button class="primary" data-action="save-remark">保存</button><button class="secondary" data-action="close-remark">取消</button></div>
+  </div>
+</div>
+
+<div id="logs-modal" class="modal" hidden>
+  <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="logs-title">
+    <div class="modal-head"><h2 id="logs-title">账号监控日志</h2><button class="secondary" data-action="close-logs" aria-label="关闭">×</button></div>
+    <pre id="account-log-view"></pre>
+  </div>
+</div>
+
 <script src="renderer.js"></script>
 </body>
 </html>

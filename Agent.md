@@ -19,7 +19,8 @@ Windows 10/11 本地桌面应用，个人自用。管理 4~10 个小红书账号
 - 已完成：Chromium 1255 下载并移除旧版回退；`npm run dist` 生成 `release/XHS Note Monitor Setup 0.1.0.exe`（288 MB，随附 Chromium）。
 - 真实账号验证已完成（2026-11-26）：用户人工登录独立 profile，重启复用登录态成功；真实采集 12 篇，发布时间/浏览量/点赞数全部可读；10/60/365 天窗口筛选正确；11 篇落库。`docs/testing/real-account-verification.md`。
 - 补齐规划已建立并入队（2026-11-26）：16 项任务，plan `e151f011-6a6e-410c-b00f-a67d5c130d37`，路径 `C:\Users\jerry\.config\openchamber\projects\path_QzovVXNlcnMvamVycnkvRG9jdW1lbnRzL1hIUy1Ob3RlLU1vbml0b3I\plans\1795660595174-xhs-note-monitor-2026-11-26.md`；依赖链 0→1→2→{阶段 B 核心 UI, 阶段 C 可靠性}→阶段 D 交付验证。
-- 尚未开始：按队列执行补齐任务；真实 Webhook 平台验证、安装包代码签名。
+- **补齐执行已完成（2026-11-26）**：任务 0–13 全部完成并标记队列，`npm test` → **53/53 通过**，`npm run dist` 重建安装包（288 MB，含本轮改动）。新增笔记详情 SVG 曲线、数据统计、笔记管理、达标列表筛选排序、账号管理/备注/删除确认、通知重发、Webhook 超时/重试配置、备份恢复、日志设置；新增异常每日提醒与达标降频；修复 `claimNextTask` 的 attempts 写回与账号恢复代次递增两个真实 bug。
+- 尚未完成：任务 14（用户桌面实测安装/自启/GUI 可见性）与任务 15（真实 Webhook 平台发送，需地址与密钥）、安装包代码签名。
 
 ## 关键约束（风控红线）
 

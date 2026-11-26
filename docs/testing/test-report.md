@@ -12,10 +12,10 @@ npm test
 
 | 指标 | 数值 |
 | --- | --- |
-| 测试总数 | 42 |
-| 通过 | 42 |
+| 测试总数 | 53 |
+| 通过 | 53 |
 | 失败 | 0 |
-| 命令输出摘要 | `ℹ tests 42 / ℹ pass 42 / ℹ fail 0` |
+| 命令输出摘要 | `ℹ tests 53 / ℹ pass 53 / ℹ fail 0` |
 
 ## 覆盖清单
 
@@ -28,28 +28,30 @@ npm test
 
 ### 存储与恢复（PASS）
 
-- `tests/storage.test.ts`：迁移幂等与默认设置；快照追加不回改；达标事件唯一；通知键幂等；启动恢复 `sending→pending` / `running→queued`；仪表盘。
-- `tests/notification-service.test.ts`：禁用不发送；成功后不重发；失败退避与耗尽；手动重发；崩溃恢复保留幂等键。
-- `tests/scheduler.test.ts`：09:00–21:00 时间窗；`task_key` 去重；真实浏览器执行任务并落快照/达标事件；全局最小间隔。
+- `tests/storage.test.ts`：迁移幂等与默认设置；快照追加不回改；达标事件唯一；通知键幂等；启动恢复 `sending→pending` / `running→queued`；仪表盘；笔记详情完整性、删除账号保留历史、备注写入、统计口径（排行/每日达标/趋势）、账号日志过滤、通知列表过滤与非法参数校验。
+- `tests/notification-service.test.ts`：禁用不发送；成功后不重发；失败退避与耗尽；手动重发；崩溃恢复保留幂等键；异常每日提醒同日去重、恢复清代次后跨次重提醒、入队失败不影响采集。
+- `tests/scheduler.test.ts`：09:00–21:00 时间窗；`task_key` 去重；真实浏览器执行任务并落快照/达标事件；全局最小间隔；全部达标账号降低频率、临窗口末端笔记优先任务、`security_check` 不自动重试且每日最多一次异常提醒。
+- 关键修复：`claimNextTask` 现写回 `attempts`（此前恒为 0 导致 `maxAttempts` 失效）；账号恢复（`setAccountStatus(active)`）递增异常提醒代次，使同日再次异常可重新提醒。
 
 ### 真实浏览器 / HTTP / UI（PASS）
 
 - `tests/webhook.test.ts`：企微结构；飞书/钉钉 HMAC 可复算；本地 HTTP 真实 POST（200/500）；超时脱敏。
 - `tests/browser-collector.test.ts`：**有头 Chromium** 打开模拟笔记管理页，验证字段、去重、懒加载稳定判定；验证码页面识别为不可重试。
 - `tests/integration.test.ts`：**端到端**真实浏览器采集 → 快照 → OR 阈值 → 本地 Webhook → 第二轮不重复通知。
-- `tests/ui.test.ts`：**真实浏览器**加载管理界面，注入 IPC mock，验证仪表盘、达标笔记、账号列表、设置回填、标签切换与添加账号交互。
+- `tests/ui.test.ts`：**真实浏览器**加载管理界面，注入 IPC mock，验证仪表盘、达标笔记（筛选/排序/搜索）、笔记详情弹窗（SVG 双曲线、HTML 转义、通知记录）、笔记管理 6 状态筛选、5 面板数据统计、账号备注/检查/日志/删除二次确认、通知失败重发、Webhook 超时/重试配置、日志级别、备份/恢复二次确认、按天数查看、添加账号；并断言 `webhook_secret` 不出现在渲染层。
 
 ## 环境证据
 
 - Node v24.22.3 / npm 11.19.1；TypeScript 编译通过。
 - `node scripts/verify-runtime.mjs`：better-sqlite3 13.2.0 通过；Playwright 有头持久 profile 重启保留 localStorage 通过。
 - Electron 45.5.0 二进制已安装；`npm start` 可启动进程，但当前自动化会话中窗口不可见（GPU 进程退出 / 会话隔离），GUI 以浏览器加载 UI 的方式验证。
-- Chromium 1255 已成功下载；全部浏览器测试改用 Playwright 默认匹配版本，无旧版回退，`verify-runtime` 与 42 项测试均通过。
-- `npm run dist` 生成 NSIS 安装包 `release/XHS Note Monitor Setup 0.1.0.exe`（288.2 MB），含随附 Chromium；构建后原生模块重建未影响 Node 测试。
+- Chromium 1255 已成功下载；全部浏览器测试改用 Playwright 默认匹配版本，无旧版回退，`verify-runtime` 与 53 项测试均通过。
+- `npm run dist` 重新生成 NSIS 安装包 `release/XHS Note Monitor Setup 0.1.0.exe`（288.2 MB，2026-11-26 11:36 含本轮全部 UI/后端改动）；构建后原生模块重建未影响 Node 测试。
 
 ## 尚未覆盖 / BLOCKED
 
 - 真实小红书账号登录态与采集：需用户在独立 profile 人工登录；未绕过任何安全验证。
 - 真实 Webhook 平台发送：需用户提供测试地址与密钥。
-- Windows 开机自启与安装包：未实现/未测试。
+- Windows 开机自启、安装包安装启动与 GUI 桌面可见性：代码已实现（任务 14），待用户在桌面会话实测。
+- 商品笔记过滤：DEC-001 用户确认第一版延后，非测试遗漏。
 - 安装包未做代码签名，Windows 可能提示未知发布者；需用户手动确认。
