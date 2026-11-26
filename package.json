@@ -1,0 +1,25 @@
+{
+  "name": "xhs-note-monitor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Windows local desktop app for monitoring published notes",
+  "main": "dist/src/main/index.js",
+  "scripts": {
+    "build": "tsc && node scripts/copy-assets.mjs",
+    "start": "npm run build && electron .",
+    "dist": "npm run build && electron-builder --config builder.config.js --win nsis",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test \"dist/tests/**/*.test.js\""
+  },
+  "dependencies": {
+    "better-sqlite3": "13.2.0",
+    "playwright": "1.65.1"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^24.0.0",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "typescript": "^5.9.0"
+  }
+}

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>XHS Note Monitor</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --line:#e5e7eb; --text:#1f2937; --muted:#6b7280; --red:#ff2442; --green:#16a34a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Segoe UI","Microsoft YaHei",sans-serif; background:var(--bg); color:var(--text); font-size:14px; }
+  header { display:flex; align-items:center; gap:16px; padding:14px 22px; background:var(--card); border-bottom:1px solid var(--line); }
+  header h1 { font-size:17px; margin:0; color:var(--red); }
+  nav { display:flex; gap:6px; }
+  nav button { border:0; background:transparent; padding:8px 14px; border-radius:6px; cursor:pointer; color:var(--muted); }
+  nav button.active { background:#fff0f3; color:var(--red); font-weight:600; }
+  main { padding:20px 24px; }
+  section { display:none; }
+  section.active { display:block; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; }
+  .stat { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  .stat b { display:block; font-size:26px; margin-top:6px; }
+  .stat span { color:var(--muted); }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  th,td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:500; background:#fafafa; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px; margin-bottom:16px; }
+  label { display:inline-block; min-width:180px; margin:8px 0; }
+  input { padding:7px 10px; border:1px solid var(--line); border-radius:6px; width:220px; }
+  button.primary { background:var(--red); color:#fff; border:0; border-radius:6px; padding:8px 16px; cursor:pointer; }
+  button.secondary { background:#fff; border:1px solid var(--line); border-radius:6px; padding:7px 12px; cursor:pointer; }
+  a { color:#2563eb; text-decoration:none; }
+  .muted { color:var(--muted); }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:10px 0; }
+  pre { background:#111827; color:#e5e7eb; padding:14px; border-radius:8px; overflow:auto; max-height:420px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>XHS Note Monitor</h1>
+  <nav>
+    <button data-tab="dashboard" class="active">仪表盘</button>
+    <button data-tab="notes">达标笔记</button>
+    <button data-tab="window-notes">按天数看笔记</button>
+    <button data-tab="accounts">账号管理</button>
+    <button data-tab="settings">系统设置</button>
+    <button data-tab="logs">日志</button>
+  </nav>
+</header>
+<main>
+  <section id="dashboard" class="active"><div class="stats" id="stats"></div></section>
+  <section id="notes"><div class="card"><div class="row"><button class="secondary" id="refresh-notes">刷新</button></div></div><table id="notes-table"><thead><tr><th>封面</th><th>标题</th><th>账号</th><th>发布时间</th><th>浏览量</th><th>点赞</th><th>达标原因</th><th>首次达标</th></tr></thead><tbody></tbody></table></section>
+  <section id="window-notes">
+    <div class="card"><div class="row">
+      <label>最近</label><input id="window-days" type="number" value="10" style="width:80px"><label>个自然日</label>
+      <button class="primary" id="refresh-window-notes">查看</button>
+      <span class="muted" id="window-range"></span>
+    </div></div>
+    <table id="window-notes-table"><thead><tr><th>发布时间</th><th>标题</th><th>账号</th><th>浏览量</th><th>点赞数</th><th>状态</th></tr></thead><tbody></tbody></table>
+  </section>
+  <section id="accounts">
+    <div class="card"><div class="row"><input id="new-nickname" placeholder="账号昵称"><button class="primary" id="add-account">添加账号</button><button class="secondary" id="check-all">手动检查全部</button></div><p class="muted">添加后请点击「打开浏览器」完成人工登录；请勿在自动化中绕过验证码。</p></div>
+    <table id="accounts-table"><thead><tr><th>ID</th><th>昵称</th><th>登录状态</th><th>监控状态</th><th>操作</th></tr></thead><tbody></tbody></table>
+  </section>
+  <section id="settings">
+    <div class="card">
+      <h3>监控与阈值</h3>
+      <label>浏览量阈值（严格大于）</label><input id="threshold_views" type="number"><br>
+      <label>点赞数阈值（严格大于）</label><input id="threshold_likes" type="number"><br>
+      <label>监控天数（自然日）</label><input id="monitor_days" type="number"><br>
+      <label>监控开始时间</label><input id="monitor_start_time"><br>
+      <label>监控结束时间</label><input id="monitor_end_time"><br>
+      <button class="primary" id="save-basic">保存</button>
+    </div>
+    <div class="card">
+      <h3>Webhook</h3>
+      <label>URL</label><input id="webhook_url" style="width:420px"><br>
+      <label>消息格式</label><select id="webhook_format"><option value="generic_json">通用 JSON</option><option value="wecom">企业微信</option><option value="feishu">飞书</option><option value="dingtalk">钉钉</option></select><br>
+      <label>启用通知</label><input id="webhook_enabled" type="checkbox"><br>
+      <div class="row"><button class="primary" id="save-webhook">保存</button><button class="secondary" id="test-webhook">发送测试消息</button></div>
+      <p class="muted" id="webhook-result"></p>
+    </div>
+    <div class="card"><label>开机自动启动</label><input id="autostart" type="checkbox"><button class="secondary" id="save-autostart">保存</button></div>
+  </section>
+  <section id="logs"><div class="row"><button class="secondary" id="refresh-logs">刷新</button></div><pre id="log-view"></pre></section>
+</main>
+<script src="renderer.js"></script>
+</body>
+</html>

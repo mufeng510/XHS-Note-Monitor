@@ -1,0 +1,13 @@
+# 已验证踩坑记录
+
+每条：日期、来源（实测）、现象、解决方式、适用范围。
+
+## 2026-11-25/26
+
+1. **Playwright `addInitScript` 参数不能含函数**（实测）：传入带 async 方法的 mock 对象时，方法在序列化中丢失，页面脚本报错且仪表盘不渲染。解决：只传可序列化数据，函数写在 init script 内部。
+2. **Playwright 版本与浏览器二进制必须匹配**（实测）：1.65.1 期望 chromium-1255；首次下载因 CDN 断连失败，重试后成功。测试与安装包均改用默认匹配版本，旧回退已移除。
+3. **localStorage 在 `data:` URL 被禁用**（实测）：持久化 profile 验证不要使用 `data:` 页面，改用本地 HTTP 服务。
+4. **同一 userDataDir 不能并发打开**（官方文档 + 实测）：第二次启动会报 browser closed；验证脚本使用带时间戳的新 profile 目录。
+5. **`file:` 页面可直接加载本地脚本**（实测）：管理界面可在真实浏览器中通过 `pathToFileURL` 加载并注入 IPC mock 验证，无需依赖 Electron 窗口可见。
+6. **本机 npm 11 的 install-scripts 审批**（实测）：`npm install` 提示 better-sqlite3 安装脚本未批准；当前预编译产物可用；Electron 二进制需手动执行 `node node_modules/electron/install.js` 下载。
+7. **SQLite 外键**：快照写入要求 `monitoring_tasks` 中存在对应 task_id；单测中需先插入任务行（实测）。
