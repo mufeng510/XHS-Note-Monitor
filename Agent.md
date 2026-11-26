@@ -21,7 +21,8 @@ Windows 10/11 本地桌面应用，个人自用。管理 4~10 个小红书账号
 - 补齐规划已建立并入队（2026-11-26）：16 项任务，plan `e151f011-6a6e-410c-b00f-a67d5c130d37`，路径 `C:\Users\jerry\.config\openchamber\projects\path_QzovVXNlcnMvamVycnkvRG9jdW1lbnRzL1hIUy1Ob3RlLU1vbml0b3I\plans\1795660595174-xhs-note-monitor-2026-11-26.md`；依赖链 0→1→2→{阶段 B 核心 UI, 阶段 C 可靠性}→阶段 D 交付验证。
 - **补齐执行已完成（2026-11-26）**：任务 0–13 全部完成并标记队列，`npm test` → **53/53 通过**，`npm run dist` 重建安装包（288 MB，含本轮改动）。新增笔记详情 SVG 曲线、数据统计、笔记管理、达标列表筛选排序、账号管理/备注/删除确认、通知重发、Webhook 超时/重试配置、备份恢复、日志设置；新增异常每日提醒与达标降频；修复 `claimNextTask` 的 attempts 写回与账号恢复代次递增两个真实 bug。
 - 真实 Webhook 实测（2026-11-26）：用户提供企业微信地址，经安全卡片仅入进程环境变量（验证后已 forget）。HTTP 200 但 `errcode=93000`（无效 key），未送达；据此修复 `sendWebhook` 仅看 HTTP 状态的缺陷，现解析平台业务码、业务失败记为 failed、配置错误不重试、错误文本脱敏。`npm test` → 54/54，`npm run dist` 重建安装包（12:00）。
-- 尚未完成：任务 14（用户桌面实测安装/自启/GUI 可见性）与任务 15（需用户提供**有效** Webhook 地址复测成功路径）、安装包代码签名。
+- 真实 Webhook 成功验证（2026-11-26）：用户提供有效企业微信机器人链接（单输入框，URL 含 key），经应用通知服务 drain 实测 HTTP 200 + `errcode=0` + `status=sent`，一次发送成功；密钥未写入任何项目文件或日志。任务 15 已完成。
+- 尚未完成：任务 14（用户桌面实测安装/自启/GUI 可见性）、安装包代码签名。
 
 ## 关键约束（风控红线）
 
