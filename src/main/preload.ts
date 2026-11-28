@@ -27,5 +27,12 @@ contextBridge.exposeInMainWorld('api', {
   restoreDb: (backupName: string) => ipcRenderer.invoke('db:restore', backupName),
   manualCheckAll: () => ipcRenderer.invoke('manual:checkAll'),
   testWebhook: () => ipcRenderer.invoke('webhook:test'),
-  openNote: (url: string) => ipcRenderer.invoke('note:open', url)
+  openNote: (url: string) => ipcRenderer.invoke('note:open', url),
+  getAppVersion: () => ipcRenderer.invoke('app:version'),
+  checkUpdate: () => ipcRenderer.invoke('update:check'),
+  installUpdate: () => ipcRenderer.invoke('update:install'),
+  onUpdateStatus: (callback: (result: unknown) => void) =>
+    ipcRenderer.on('update:status', (_event, result) => callback(result)),
+  onUpdateProgress: (callback: (progress: unknown) => void) =>
+    ipcRenderer.on('update:progress', (_event, progress) => callback(progress))
 });

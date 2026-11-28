@@ -12,10 +12,10 @@ npm test
 
 | 指标 | 数值 |
 | --- | --- |
-| 测试总数 | 54 |
-| 通过 | 54 |
+| 测试总数 | 65 |
+| 通过 | 65 |
 | 失败 | 0 |
-| 命令输出摘要 | `ℹ tests 54 / ℹ pass 54 / ℹ fail 0` |
+| 命令输出摘要 | `ℹ tests 65 / ℹ pass 65 / ℹ fail 0` |
 
 ## 覆盖清单
 
@@ -32,6 +32,13 @@ npm test
 - `tests/notification-service.test.ts`：禁用不发送；成功后不重发；失败退避与耗尽；手动重发；崩溃恢复保留幂等键；异常每日提醒同日去重、恢复清代次后跨次重提醒、入队失败不影响采集。
 - `tests/scheduler.test.ts`：09:00–21:00 时间窗；`task_key` 去重；真实浏览器执行任务并落快照/达标事件；全局最小间隔；全部达标账号降低频率、临窗口末端笔记优先任务、`security_check` 不自动重试且每日最多一次异常提醒。
 - 关键修复：`claimNextTask` 现写回 `attempts`（此前恒为 0 导致 `maxAttempts` 失效）；账号恢复（`setAccountStatus(active)`）递增异常提醒代次，使同日再次异常可重新提醒。
+
+### 自动更新（PASS）
+
+- `tests/version.test.ts`：版本递增、补零、`v` 前缀、预发布后缀、异常输入。
+- `tests/updater.test.ts`：下载 URL 白名单（仅本项目 Releases）、GitHub CDN 重定向域名、解析新版本、同版本/更旧不提示、非法标签/无可信安装包降级、API 失败降级、静默安装脚本（延迟、`/S`、重启、单引号转义）。
+- `tests/ui.test.ts`：更新横幅出现、进度百分比、点击安装触发 IPC、稍后隐藏、手动检查重新显示。
+- **CDP 实测（开发版 + 重新打包版）**：`up-to-date` 路径启动显示「已是最新版本」、手动 `checkUpdate()` 返回 `up-to-date`；临时降版本后 `available` 路径横幅显示「发现新版本 v0.1.1（当前 v0.1.0），安装包 286.3 MB」、安装按钮可用、无 pageerror。
 
 ### 真实浏览器 / HTTP / UI（PASS）
 

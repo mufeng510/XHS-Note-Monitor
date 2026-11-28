@@ -31,9 +31,12 @@ import {
 } from '../storage/repository';
 import { Scheduler } from '../scheduler/scheduler';
 import { drain, retryManually } from '../notification/service';
+import { checkForUpdate, downloadUpdate, installUpdateSilently, type UpdateResult } from './updater';
 
 let db: Db;
 let scheduler: Scheduler;
+let mainWindow: BrowserWindow | undefined;
+let updateTimer: NodeJS.Timeout | undefined;
 const contexts = new Map<number, BrowserContext>();
 
 function dbFile(): string {
@@ -100,7 +103,39 @@ function startScheduler(): void {
   void scheduler.runNext(new Date());
 }
 
+async function performUpdateCheck(): Promise<UpdateResult> {
+  const result = await checkForUpdate(app.getVersion());
+  mainWindow?.webContents.send('update:status', result);
+  return result;
+}
+
+function startUpdateChecks(): void {
+  // 启动后稍等再检查，避免与数据库初始化 / 调度抢资源。
+  setTimeout(() => void performUpdateCheck(), 3_000);
+  // 长时间运行时每 6 小时复查一次；短时间断网自动恢复。
+  updateTimer = setInterval(() => void performUpdateCheck(), 6 * 60 * 60 * 1000);
+}
+
 function registerIpc(): void {
+  ipcMain.handle('app:version', () => app.getVersion());
+
+  ipcMain.handle('update:check', () => performUpdateCheck());
+
+  ipcMain.handle('update:install', async () => {
+    if (!app.isPackaged) throw new Error('开发环境不支持安装更新，请使用安装包运行');
+    const result = await checkForUpdate(app.getVersion());
+    if (result.status !== 'available' || !result.info) {
+      throw new Error(result.message ?? '当前没有可用更新');
+    }
+    const installer = await downloadUpdate(result.info, (progress) => {
+      mainWindow?.webContents.send('update:progress', progress);
+    });
+    installUpdateSilently(installer, process.execPath);
+    // 留出时间让 IPC 回复到达渲染进程，再退出由安装包接管。
+    setTimeout(() => app.exit(0), 500);
+    return true;
+  });
+
   ipcMain.handle('dashboard:get', () => dashboard(db));
 
   ipcMain.handle('accounts:list', () => listAccounts(db));
@@ -293,6 +328,10 @@ function createWindow(): void {
     }
   });
   win.loadFile(path.join(__dirname, '../../ui/index.html'));
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = undefined;
+  });
+  mainWindow = win;
 }
 
 app.whenReady().then(() => {
@@ -306,9 +345,11 @@ app.whenReady().then(() => {
   registerIpc();
   createWindow();
   startScheduler();
+  startUpdateChecks();
 });
 
 app.on('window-all-closed', () => {
+  if (updateTimer) clearInterval(updateTimer);
   scheduler?.stop();
   db?.close();
   app.quit();

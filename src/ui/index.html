@@ -49,6 +49,9 @@
   .modal-head h2 { font-size:18px; margin:0; }
   pre { background:#111827; color:#e5e7eb; padding:14px; border-radius:8px; overflow:auto; max-height:420px; }
   .result { min-height:20px; color:var(--muted); margin-top:6px; }
+  .update-banner { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:10px 22px; background:#fff7ed; border-bottom:1px solid #fed7aa; color:#9a3412; }
+  .update-banner[hidden] { display:none; }
+  .update-banner a { color:#9a3412; text-decoration:underline; cursor:pointer; }
 </style>
 </head>
 <body>
@@ -66,6 +69,12 @@
     <button data-tab="logs" aria-controls="logs">日志</button>
   </nav>
 </header>
+<div id="update-banner" class="update-banner" hidden role="status">
+  <span id="update-banner-text"></span>
+  <button class="primary" data-action="update-install">立即更新</button>
+  <button class="secondary" data-action="update-dismiss">稍后</button>
+  <a id="update-release-link" data-action="update-details">查看版本说明</a>
+</div>
 <main>
   <section id="dashboard" class="active"><div class="stats" id="stats"></div></section>
 
@@ -181,6 +190,12 @@
       <div class="row"><button class="secondary" data-action="backup-db">备份数据库</button><input id="restore-path" placeholder="备份文件路径" style="width:340px" aria-label="备份文件路径"><button class="secondary" data-action="restore-db">从备份恢复</button></div>
       <p class="result" id="db-result" role="status"></p>
       <p class="muted">恢复会覆盖当前数据库，操作前请确认已备份。Webhook 密钥不会显示或在此处修改。</p>
+    </div>
+    <div class="card">
+      <h3>程序更新</h3>
+      <p class="muted" id="current-version"></p>
+      <div class="row"><button class="secondary" data-action="check-update">检查更新</button></div>
+      <p class="result" id="update-result" role="status"></p>
     </div>
     <div class="card"><label for="autostart">开机自动启动</label><input id="autostart" type="checkbox"><button class="secondary" data-action="save-autostart">保存</button></div>
   </section>

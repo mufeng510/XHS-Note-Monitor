@@ -28,6 +28,7 @@ let managerCache = [];
 let notificationsCache = [];
 let confirmAction = null;
 let remarkTargetId = null;
+let updateInfo = null;
 
 const TAB_REFRESH = {
   dashboard: refreshStatsSummary,
@@ -417,7 +418,8 @@ async function refreshLogs() {
 async function refreshAll() {
   await Promise.allSettled([
     refreshStatsSummary(), refreshNotes(), refreshWindowNotes(), refreshAccounts(),
-    refreshNoteManager(), refreshStatsPage(), refreshNotifications(), refreshSettings(), refreshLogs()
+    refreshNoteManager(), refreshStatsPage(), refreshNotifications(), refreshSettings(), refreshLogs(),
+    refreshVersion()
   ]);
 }
 
@@ -457,6 +459,59 @@ document.addEventListener('keydown', (event) => {
     }
   }
 });
+
+// ---------- 自动更新 ----------
+
+function formatBytes(bytes) {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function showUpdateBanner(info) {
+  updateInfo = info;
+  $('update-banner-text').textContent = `发现新版本 v${info.version}（当前 v${info.currentVersion}），安装包 ${formatBytes(info.size)}。`;
+  $('update-banner').hidden = false;
+  const button = $('update-banner').querySelector('[data-action="update-install"]');
+  button.disabled = false;
+  button.textContent = '立即更新';
+}
+
+function hideUpdateBanner() {
+  $('update-banner').hidden = true;
+}
+
+function handleUpdateStatus(result) {
+  if (!result || typeof result !== 'object') return;
+  if (result.status === 'available' && result.info) {
+    showUpdateBanner(result.info);
+  } else if (result.status === 'error') {
+    const el = $('update-result');
+    if (el) el.textContent = `检查更新失败：${result.message || '未知错误'}`;
+  } else if (result.status === 'up-to-date') {
+    const el = $('update-result');
+    if (el) el.textContent = '已是最新版本';
+  }
+}
+
+if (typeof ipcBridge.onUpdateStatus === 'function') {
+  ipcBridge.onUpdateStatus(handleUpdateStatus);
+}
+if (typeof ipcBridge.onUpdateProgress === 'function') {
+  ipcBridge.onUpdateProgress((progress) => {
+    if (!progress || !updateInfo) return;
+    const text = progress.total > 0
+      ? `正在下载 v${updateInfo.version}：${progress.percent}%（${formatBytes(progress.downloaded)} / ${formatBytes(progress.total)}）`
+      : `正在下载 v${updateInfo.version}：${formatBytes(progress.downloaded)}`;
+    $('update-banner-text').textContent = text;
+  });
+}
+
+async function refreshVersion() {
+  const version = await safeCall('getAppVersion', [], '');
+  if (version) $('current-version').textContent = `当前版本：v${version}`;
+}
 
 // ---------- 统一事件委托 ----------
 
@@ -604,6 +659,29 @@ document.addEventListener('click', async (event) => {
         break;
       case 'save-autostart':
         await safeCall('setSetting', ['autostart', $('autostart').checked ? '1' : '0']);
+        break;
+      case 'check-update': {
+        const result = await safeCall('checkUpdate', [], null);
+        handleUpdateStatus(result);
+        break;
+      }
+      case 'update-install': {
+        const button = $('update-banner').querySelector('[data-action="update-install"]');
+        button.disabled = true;
+        button.textContent = '下载中…';
+        const ok = await safeCall('installUpdate', [], false);
+        if (!ok) {
+          button.disabled = false;
+          button.textContent = '立即更新';
+          $('update-result').textContent = '安装更新失败，请稍后重试或手动下载。';
+        }
+        break;
+      }
+      case 'update-dismiss':
+        hideUpdateBanner();
+        break;
+      case 'update-details':
+        if (updateInfo) await safeCall('openNote', [updateInfo.releaseUrl]);
         break;
       case 'test-webhook': {
         const results = asArray(await safeCall('testWebhook', [], []));

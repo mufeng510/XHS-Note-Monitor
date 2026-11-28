@@ -80,11 +80,13 @@ test('管理界面在真实浏览器中渲染全部页面与交互', async () =>
       api: unknown;
       __savedSettings: Array<[string, string]>;
       __calls: Record<string, unknown[]>;
+      __emitUpdateStatus: (result: unknown) => void;
+      __emitUpdateProgress: (progress: unknown) => void;
     };
     let accounts = data.accounts.slice();
     const settings = Object.assign({}, data.settings);
     w.__savedSettings = [];
-    w.__calls = { updateRemark: [], manualCheck: [], retry: [], deleteAccount: [], restore: [] };
+    w.__calls = { updateRemark: [], manualCheck: [], retry: [], deleteAccount: [], restore: [], installUpdate: [] };
     // Electron 的 contextBridge.exposeInMainWorld('api', ...) 会定义不可配置的属性。
     // 必须按同样方式注入，才能捕获渲染脚本顶层 `const api` 与之冲突导致整页失效的问题。
     Object.defineProperty(w, 'api', {
@@ -121,7 +123,20 @@ test('管理界面在真实浏览器中渲染全部页面与交互', async () =>
         recentLogs: async () => data.logs,
         manualCheckAll: async () => 2,
         testWebhook: async () => [{ ok: true }],
-        openNote: async () => {}
+        openNote: async () => {},
+        getAppVersion: async () => '9.9.9',
+        checkUpdate: async () => ({
+          status: 'available',
+          info: {
+            version: '9.9.10', currentVersion: '9.9.9',
+            releaseUrl: 'https://github.com/mufeng510/XHS-Note-Monitor/releases/tag/v9.9.10',
+            downloadUrl: 'https://github.com/mufeng510/XHS-Note-Monitor/releases/download/v9.9.10/setup.exe',
+            fileName: 'setup.exe', size: 300000000, publishedAt: null
+          }
+        }),
+        installUpdate: async () => { w.__calls.installUpdate.push(true); return true; },
+        onUpdateStatus: (callback: (result: unknown) => void) => { w.__emitUpdateStatus = callback; },
+        onUpdateProgress: (callback: (progress: unknown) => void) => { w.__emitUpdateProgress = callback; }
       }
     });
   }, apiData);
@@ -135,6 +150,24 @@ test('管理界面在真实浏览器中渲染全部页面与交互', async () =>
     const statText = await page.locator('#stats').innerText();
     assert.match(statText, /账号总数/);
     assert.match(statText, /今日新增达标/);
+
+    // 自动更新：主进程推送新版本 → 横幅 → 进度 → 安装 → 稍后
+    assert.match(await page.locator('#current-version').innerText(), /v9\.9\.9/);
+    const updateInfo = {
+      version: '9.9.10', currentVersion: '9.9.9',
+      releaseUrl: 'https://github.com/mufeng510/XHS-Note-Monitor/releases/tag/v9.9.10',
+      downloadUrl: 'https://github.com/mufeng510/XHS-Note-Monitor/releases/download/v9.9.10/setup.exe',
+      fileName: 'setup.exe', size: 300000000, publishedAt: null
+    };
+    await page.evaluate((info) => (window as unknown as { __emitUpdateStatus: (r: unknown) => void }).__emitUpdateStatus({ status: 'available', info }), updateInfo);
+    assert.equal(await page.locator('#update-banner').isVisible(), true);
+    assert.match(await page.locator('#update-banner-text').innerText(), /9\.9\.10/);
+    await page.evaluate(() => (window as unknown as { __emitUpdateProgress: (p: unknown) => void }).__emitUpdateProgress({ downloaded: 150000000, total: 300000000, percent: 50 }));
+    assert.match(await page.locator('#update-banner-text').innerText(), /50%/);
+    await page.locator('[data-action="update-install"]').click();
+    assert.deepEqual(await page.evaluate(() => (window as unknown as { __calls: Record<string, unknown[]> }).__calls.installUpdate), [true]);
+    await page.locator('[data-action="update-dismiss"]').click();
+    assert.equal(await page.locator('#update-banner').isVisible(), false);
 
     // 达标笔记：筛选 / 排序 / 搜索
     await page.locator('nav button[data-tab="notes"]').click();
@@ -220,6 +253,11 @@ test('管理界面在真实浏览器中渲染全部页面与交互', async () =>
     await page.locator('#log_level').selectOption('warn');
     await page.locator('[data-action="save-log"]').click();
     assert.match(await page.locator('#log-result').innerText(), /warn/);
+
+    // 手动检查更新：mock 返回新版本后横幅重新出现
+    await page.locator('[data-action="check-update"]').click();
+    assert.equal(await page.locator('#update-banner').isVisible(), true);
+    await page.locator('[data-action="update-dismiss"]').click();
 
     // 数据库备份与恢复（恢复需二次确认）
     await page.locator('[data-action="backup-db"]').click();
