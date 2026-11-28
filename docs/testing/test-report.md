@@ -47,7 +47,8 @@ npm test
 - `node scripts/verify-runtime.mjs`：better-sqlite3 13.2.0 通过；Playwright 有头持久 profile 重启保留 localStorage 通过。
 - Electron 45.5.0 二进制已安装。早期会话中窗口不可见（GPU/会话隔离），GUI 只能用浏览器加载 UI 验证；2026-11-28 改用 CDP 连接 Electron 渲染进程，可在无需可见窗口的情况下验证真实界面交互。
 - Chromium 1255 已成功下载；全部浏览器测试改用 Playwright 默认匹配版本，无旧版回退，`verify-runtime` 与 54 项测试均通过。
-- `npm run dist` 重新生成 NSIS 安装包 `release/XHS Note Monitor Setup 0.1.0.exe`（2026-11-28 重建，含点击失效修复）；构建后原生模块重建未影响 Node 测试。
+- `npm run dist` 生成 NSIS 安装包 `release/XHS Note Monitor Setup 0.1.1.exe`（2026-11-28，含点击失效修复）；构建后原生模块重建未影响 Node 测试。
+- GitHub Release v0.1.1 已发布（2026-11-28，CI run `46128210029` 成功，7m3s）：https://github.com/mufeng510/XHS-Note-Monitor/releases/tag/v0.1.1 ，资产 `XHS.Note.Monitor.Setup.0.1.1.exe`（300,192,761 字节）。CI 中 `npm test` 54/54 通过。
 - **CDP 实测（2026-11-28，开发版 + 重新打包版均 PASS）**：`window.api` 描述符 `configurable:false`（确为 contextBridge 环境）；点击导航按钮后 `section.active` 从 `dashboard` 切到 `accounts`；设置页经真实 IPC 读回阈值 `80`；笔记表格存在；无 pageerror。命令输出摘要：`INITIAL: {"statsFilled":true,"active":"dashboard","apiDescriptor":false}` / `NAV CLICK -> active section: accounts PASS` / `SETTINGS LOADED threshold_views: "80" PASS` / `RESULT: PASS`。
 
 ## 尚未覆盖 / BLOCKED

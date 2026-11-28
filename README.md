@@ -49,15 +49,19 @@ npm run typecheck # TypeScript 类型检查
 - **发布 Release**：推送 `v` 开头的标签即自动构建并发布安装包到 GitHub Releases：
 
 ```powershell
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.1.1
+git push origin v0.1.1
 ```
 
 发布需要仓库开启 Actions 的 `contents: write` 权限（workflow 已声明）。安装包未代码签名，下载时 Windows 可能提示「未知发布者」。
 
 **已验证（2026-11-26）**：推送 `v0.1.0` 后 CI 全流程通过（run `45755762559`），Release 已发布：
 https://github.com/mufeng510/XHS-Note-Monitor/releases/tag/v0.1.0
-资产 `XHS.Note.Monitor.Setup.0.1.0.exe`（约 286 MB）。打包步骤使用 `--publish never`，由 `action-gh-release` 统一发布，避免 electron-builder 隐式发布缺少令牌而失败。
+资产 `XHS.Note.Monitor.Setup.0.1.0.exe`（约 286 MB）。打包步骤使用 `--publish never`，由 `action-gh-release` 统一发布，避免 electron-builder 隐式发布缺少令牌而失败。**注意：该版本有「无法点击」缺陷，请勿使用。**
+
+**已验证（2026-11-28，当前版本）**：推送 `v0.1.1` 后 CI 全流程通过（run `46128210029`，7m3s，54/54 测试通过），Release 已发布并标记为 Latest：
+https://github.com/mufeng510/XHS-Note-Monitor/releases/tag/v0.1.1
+资产 `XHS.Note.Monitor.Setup.0.1.1.exe`（约 286 MB）。此版本修复了安装包全部控件无法点击的问题。
 
 ## 使用流程
 
