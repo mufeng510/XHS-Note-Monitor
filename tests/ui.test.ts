@@ -85,43 +85,53 @@ test('管理界面在真实浏览器中渲染全部页面与交互', async () =>
     const settings = Object.assign({}, data.settings);
     w.__savedSettings = [];
     w.__calls = { updateRemark: [], manualCheck: [], retry: [], deleteAccount: [], restore: [] };
-    (w as unknown as { api: unknown }).api = {
-      dashboard: async () => data.dashboard,
-      reachedNotes: async () => data.reachedNotes,
-      listAccounts: async () => accounts,
-      notesInWindow: async () => data.windowNotes,
-      notesDetail: async () => data.detail,
-      statsAccountReached: async () => data.stats.accountReached,
-      statsViewsRanking: async () => data.stats.viewsRanking,
-      statsLikesRanking: async () => data.stats.likesRanking,
-      statsDailyNew: async () => data.stats.dailyNew,
-      statsAccountTrend: async () => data.stats.accountTrend,
-      addAccount: async () => {
-        accounts = accounts.concat([{ id: 3, nickname: '账号C', remark: '', login_status: 'unknown', monitor_status: 'new', user_data_dir: 'z', last_success_at: '', last_error_at: '', monitored_note_count: 0 }]);
-        return 3;
-      },
-      setAccountStatus: async () => {},
-      openBrowser: async () => true,
-      manualCheckAccount: async (id: number) => { w.__calls.manualCheck.push(id); },
-      updateAccountRemark: async (id: number, remark: string) => { w.__calls.updateRemark.push([id, remark]); },
-      accountLogs: async () => data.accountLogs,
-      deleteAccount: async (id: number) => { w.__calls.deleteAccount.push(id); },
-      listNotifications: async () => data.notifications,
-      retryNotification: async (id: number) => { w.__calls.retry.push(id); return true; },
-      backupDb: async () => ({ ok: true, path: 'C:\\backup\\monitor.db' }),
-      restoreDb: async () => { w.__calls.restore.push(true); return { ok: true }; },
-      getSettings: async () => settings,
-      setSetting: async (key: string, value: string) => { w.__savedSettings.push([key, value]); settings[key as keyof typeof settings] = value; },
-      recentLogs: async () => data.logs,
-      manualCheckAll: async () => 2,
-      testWebhook: async () => [{ ok: true }],
-      openNote: async () => {}
-    };
+    // Electron 的 contextBridge.exposeInMainWorld('api', ...) 会定义不可配置的属性。
+    // 必须按同样方式注入，才能捕获渲染脚本顶层 `const api` 与之冲突导致整页失效的问题。
+    Object.defineProperty(w, 'api', {
+      configurable: false,
+      writable: false,
+      enumerable: true,
+      value: {
+        dashboard: async () => data.dashboard,
+        reachedNotes: async () => data.reachedNotes,
+        listAccounts: async () => accounts,
+        notesInWindow: async () => data.windowNotes,
+        notesDetail: async () => data.detail,
+        statsAccountReached: async () => data.stats.accountReached,
+        statsViewsRanking: async () => data.stats.viewsRanking,
+        statsLikesRanking: async () => data.stats.likesRanking,
+        statsDailyNew: async () => data.stats.dailyNew,
+        statsAccountTrend: async () => data.stats.accountTrend,
+        addAccount: async () => {
+          accounts = accounts.concat([{ id: 3, nickname: '账号C', remark: '', login_status: 'unknown', monitor_status: 'new', user_data_dir: 'z', last_success_at: '', last_error_at: '', monitored_note_count: 0 }]);
+          return 3;
+        },
+        setAccountStatus: async () => {},
+        openBrowser: async () => true,
+        manualCheckAccount: async (id: number) => { w.__calls.manualCheck.push(id); },
+        updateAccountRemark: async (id: number, remark: string) => { w.__calls.updateRemark.push([id, remark]); },
+        accountLogs: async () => data.accountLogs,
+        deleteAccount: async (id: number) => { w.__calls.deleteAccount.push(id); },
+        listNotifications: async () => data.notifications,
+        retryNotification: async (id: number) => { w.__calls.retry.push(id); return true; },
+        backupDb: async () => ({ ok: true, path: 'C:\\backup\\monitor.db' }),
+        restoreDb: async () => { w.__calls.restore.push(true); return { ok: true }; },
+        getSettings: async () => settings,
+        setSetting: async (key: string, value: string) => { w.__savedSettings.push([key, value]); settings[key as keyof typeof settings] = value; },
+        recentLogs: async () => data.logs,
+        manualCheckAll: async () => 2,
+        testWebhook: async () => [{ ok: true }],
+        openNote: async () => {}
+      }
+    });
   }, apiData);
   const url = pathToFileURL(path.resolve('src/ui/index.html')).href;
+  const pageErrors: string[] = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
   try {
     await page.goto(url);
     await page.waitForFunction(() => document.querySelector('#stats .stat b')?.textContent === '3');
+    assert.deepEqual(pageErrors, [], '渲染进程不得有脚本错误（否则全部交互失效）');
     const statText = await page.locator('#stats').innerText();
     assert.match(statText, /账号总数/);
     assert.match(statText, /今日新增达标/);

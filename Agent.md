@@ -23,7 +23,8 @@ Windows 10/11 本地桌面应用，个人自用。管理 4~10 个小红书账号
 - 真实 Webhook 实测（2026-11-26）：用户提供企业微信地址，经安全卡片仅入进程环境变量（验证后已 forget）。HTTP 200 但 `errcode=93000`（无效 key），未送达；据此修复 `sendWebhook` 仅看 HTTP 状态的缺陷，现解析平台业务码、业务失败记为 failed、配置错误不重试、错误文本脱敏。`npm test` → 54/54，`npm run dist` 重建安装包（12:00）。
 - 真实 Webhook 成功验证（2026-11-26）：用户提供有效企业微信机器人链接（单输入框，URL 含 key），经应用通知服务 drain 实测 HTTP 200 + `errcode=0` + `status=sent`，一次发送成功；密钥未写入任何项目文件或日志。任务 15 已完成。
 - CI/CD 已实现并验证（2026-11-26）：`.github/workflows/release.yml` 在 windows-latest 上完成 npm ci→原生重建→Chromium→测试(54)→打包(--publish never)→上传 artifact→action-gh-release。推送 `v0.1.0` 后 run `45755762559` 全流程通过，Release 已发布安装包（286 MB），地址见 README。修复过一次 electron-builder 隐式发布缺 GH_TOKEN 的失败（加 `--publish never`）。
-- 尚未完成：任务 14（用户桌面实测安装/自启/GUI 可见性）、安装包代码签名。
+- **安装包点击失效已修复（2026-11-28）**：用户实测 GitHub Release v0.1.0 安装包「能打开但所有控件点不动」。CDP 复现确认：preload 的 `contextBridge` 把 `window.api` 定义为不可配置全局属性，renderer 顶层 `const api = window.api || {}` 抛 `SyntaxError`，整页脚本未执行。改名 `ipcBridge` 修复；UI 测试 mock 改为 `Object.defineProperty` 忠实模拟并加 pageerror 断言。`npm test` 54/54，开发版与重新打包版 CDP 实测导航/设置/表格交互全部 PASS。修复版本定为 v0.1.1（发布流程进行中）；v0.1.0 仍为有问题的旧构建，请勿使用。详见 `docs/knowledge/troubleshooting.md`。
+- 尚未完成：任务 14（用户桌面会话重装新版并实测自启）、安装包代码签名、发布含本修复的新 Release。
 
 ## 关键约束（风控红线）
 

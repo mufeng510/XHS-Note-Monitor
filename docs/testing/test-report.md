@@ -38,20 +38,23 @@ npm test
 - `tests/webhook.test.ts`：企微结构；飞书/钉钉 HMAC 可复算；本地 HTTP 真实 POST（200/500）；超时脱敏；HTTP 200 + 业务码 93000 记为失败且不可重试、错误文本不含响应正文。
 - `tests/browser-collector.test.ts`：**有头 Chromium** 打开模拟笔记管理页，验证字段、去重、懒加载稳定判定；验证码页面识别为不可重试。
 - `tests/integration.test.ts`：**端到端**真实浏览器采集 → 快照 → OR 阈值 → 本地 Webhook → 第二轮不重复通知。
-- `tests/ui.test.ts`：**真实浏览器**加载管理界面，注入 IPC mock，验证仪表盘、达标笔记（筛选/排序/搜索）、笔记详情弹窗（SVG 双曲线、HTML 转义、通知记录）、笔记管理 6 状态筛选、5 面板数据统计、账号备注/检查/日志/删除二次确认、通知失败重发、Webhook 超时/重试配置、日志级别、备份/恢复二次确认、按天数查看、添加账号；并断言 `webhook_secret` 不出现在渲染层。
+- `tests/ui.test.ts`：**真实浏览器**加载管理界面，用 `Object.defineProperty(w, 'api', {configurable:false, writable:false})` 忠实模拟 Electron contextBridge 注入 IPC mock，并断言渲染进程无 pageerror；验证仪表盘、达标笔记（筛选/排序/搜索）、笔记详情弹窗（SVG 双曲线、HTML 转义、通知记录）、笔记管理 6 状态筛选、5 面板数据统计、账号备注/检查/日志/删除二次确认、通知失败重发、Webhook 超时/重试配置、日志级别、备份/恢复二次确认、按天数查看、添加账号；并断言 `webhook_secret` 不出现在渲染层。
+- **回归修复**：原 UI mock 用普通赋值注入，漏掉了「渲染脚本顶层 `const api` 与 contextBridge 的不可配置 `window.api` 冲突」缺陷（安装包界面完全无法点击）。现 mock 忠实模拟后，该测试能捕获此类问题。详见 `docs/knowledge/troubleshooting.md`。
 
 ## 环境证据
 
 - Node v24.22.3 / npm 11.19.1；TypeScript 编译通过。
 - `node scripts/verify-runtime.mjs`：better-sqlite3 13.2.0 通过；Playwright 有头持久 profile 重启保留 localStorage 通过。
-- Electron 45.5.0 二进制已安装；`npm start` 可启动进程，但当前自动化会话中窗口不可见（GPU 进程退出 / 会话隔离），GUI 以浏览器加载 UI 的方式验证。
-- Chromium 1255 已成功下载；全部浏览器测试改用 Playwright 默认匹配版本，无旧版回退，`verify-runtime` 与 53 项测试均通过。
-- `npm run dist` 重新生成 NSIS 安装包 `release/XHS Note Monitor Setup 0.1.0.exe`（288.2 MB，2026-11-26 11:36 含本轮全部 UI/后端改动）；构建后原生模块重建未影响 Node 测试。
+- Electron 45.5.0 二进制已安装。早期会话中窗口不可见（GPU/会话隔离），GUI 只能用浏览器加载 UI 验证；2026-11-28 改用 CDP 连接 Electron 渲染进程，可在无需可见窗口的情况下验证真实界面交互。
+- Chromium 1255 已成功下载；全部浏览器测试改用 Playwright 默认匹配版本，无旧版回退，`verify-runtime` 与 54 项测试均通过。
+- `npm run dist` 重新生成 NSIS 安装包 `release/XHS Note Monitor Setup 0.1.0.exe`（2026-11-28 重建，含点击失效修复）；构建后原生模块重建未影响 Node 测试。
+- **CDP 实测（2026-11-28，开发版 + 重新打包版均 PASS）**：`window.api` 描述符 `configurable:false`（确为 contextBridge 环境）；点击导航按钮后 `section.active` 从 `dashboard` 切到 `accounts`；设置页经真实 IPC 读回阈值 `80`；笔记表格存在；无 pageerror。命令输出摘要：`INITIAL: {"statsFilled":true,"active":"dashboard","apiDescriptor":false}` / `NAV CLICK -> active section: accounts PASS` / `SETTINGS LOADED threshold_views: "80" PASS` / `RESULT: PASS`。
 
 ## 尚未覆盖 / BLOCKED
 
 - 真实小红书账号登录态与采集：需用户在独立 profile 人工登录；未绕过任何安全验证。
 - 真实 Webhook 平台发送（PASS）：用户通过单输入框安全卡片提供完整企业微信机器人链接（URL 含 key，仅入进程环境变量，未写入代码/日志/项目，未复用记忆）。第一次链接返回业务码 `93000`（无效 key）未送达，据此发现并修复「仅看 HTTP 状态误判成功」的缺陷；用户提供有效链接后复测：HTTP 200、`errcode=0`、`status=sent`、一次发送成功。应用自身通知服务路径（`service.ts drain`）实测通过。
-- Windows 开机自启、安装包安装启动与 GUI 桌面可见性：代码已实现（任务 14），待用户在桌面会话实测。
+- Windows 开机自启：代码已实现（任务 14），待用户在桌面会话实测。
+- GUI 桌面可见性：用户已确认安装包启动后窗口可见；2026-11-28 修复点击失效后，开发版与打包版的全部交互均经 CDP 实测通过。仍在用户桌面会话中重装新版安装包做最终确认。
 - 商品笔记过滤：DEC-001 用户确认第一版延后，非测试遗漏。
 - 安装包未做代码签名，Windows 可能提示未知发布者；需用户手动确认。

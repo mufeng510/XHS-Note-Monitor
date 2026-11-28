@@ -1,11 +1,13 @@
-const api = window.api || {};
+// 注意：preload 的 contextBridge 会把 window.api 暴露为不可配置的全局属性。
+// 顶层 `const api` 会与之冲突并抛出 SyntaxError，导致整个脚本不执行（界面完全无法点击）。
+const ipcBridge = window.api || {};
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // 接口可能由不同版本的 preload 提供；缺失时降级为空结果而不是中断整页渲染。
 const unavailableApis = new Set();
 async function safeCall(name, args = [], fallback = null) {
-  if (typeof api[name] !== 'function') {
+  if (typeof ipcBridge[name] !== 'function') {
     if (!unavailableApis.has(name)) {
       console.warn(`api.${name} is not available`);
       unavailableApis.add(name);
@@ -13,7 +15,7 @@ async function safeCall(name, args = [], fallback = null) {
     return fallback;
   }
   try {
-    return await api[name](...args);
+    return await ipcBridge[name](...args);
   } catch (err) {
     console.error(`api.${name} failed`, err);
     return fallback;
@@ -516,7 +518,7 @@ document.addEventListener('click', async (event) => {
         await safeCall('manualCheckAll', []);
         break;
       case 'manual-check': {
-        if (typeof api.manualCheckAccount !== 'function') {
+        if (typeof ipcBridge.manualCheckAccount !== 'function') {
           $('account-action-result').textContent = '当前版本暂不支持检查指定账号（缺少 manualCheckAccount 接口）。';
           break;
         }

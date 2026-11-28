@@ -11,3 +11,5 @@
 5. **`file:` 页面可直接加载本地脚本**（实测）：管理界面可在真实浏览器中通过 `pathToFileURL` 加载并注入 IPC mock 验证，无需依赖 Electron 窗口可见。
 6. **本机 npm 11 的 install-scripts 审批**（实测）：`npm install` 提示 better-sqlite3 安装脚本未批准；当前预编译产物可用；Electron 二进制需手动执行 `node node_modules/electron/install.js` 下载。
 7. **SQLite 外键**：快照写入要求 `monitoring_tasks` 中存在对应 task_id；单测中需先插入任务行（实测）。
+8. **渲染脚本顶层变量不能与 contextBridge 暴露名同名**（实测，2026-11-28）：`exposeInMainWorld('api', ...)` 产生的 `window.api` 不可配置，顶层 `const api = ...` 会抛 `SyntaxError: Identifier 'api' has already been declared`，整页脚本不执行、全部控件点不动。改用不同变量名（如 `ipcBridge`）；详情见 `docs/knowledge/troubleshooting.md`。
+9. **UI 测试 mock 必须忠实模拟 contextBridge**（实测，2026-11-28）：普通赋值 `window.api = {...}` 不会触发上述冲突，导致测试通过但安装包失效。mock 应用 `Object.defineProperty(..., {configurable:false, writable:false})` 定义，并断言无 pageerror。

@@ -6,7 +6,9 @@ Windows 本地桌面工具：管理多个小红书账号，在允许时段内以
 
 已完成：核心后端模块、SQLite 持久化、动态调度、通知队列、Electron 管理界面（仪表盘 / 达标笔记 / 笔记管理 / 笔记详情历史曲线 / 数据统计 / 按天数查看 / 账号管理 / 通知管理 / 系统设置 / 日志）、账号异常每日提醒、已达标笔记降频、数据库备份恢复 UI、Windows NSIS 安装包、**54 项自动化测试**（含真实有头浏览器与端到端流程）。Webhook 发送器已能识别「HTTP 200 + 平台业务码失败」并记录脱敏错误原因。
 
-**尚未完成**：安装包代码签名；用户桌面实测安装/自启/GUI 可见性。真实账号登录态与采集（`docs/testing/real-account-verification.md`）及真实 Webhook 送达（企业微信，业务码 0 成功）均已完成现场验证。
+**尚未完成**：安装包代码签名；用户桌面实测开机自启；发布含 2026-11-28 修复的新 Release。真实账号登录态与采集（`docs/testing/real-account-verification.md`）及真实 Webhook 送达（企业微信，业务码 0 成功）均已完成现场验证。
+
+> **重要（2026-11-28）**：GitHub Release v0.1.0 的安装包存在「窗口能打开但所有控件点不动」的缺陷（渲染脚本与 contextBridge 全局名冲突）。已在 `v0.1.1` 修复：渲染脚本变量改名、UI 测试忠实模拟 contextBridge 并新增 pageerror 断言。**请安装 v0.1.1 安装包，不要再使用 v0.1.0 的旧文件。** 详见 `docs/knowledge/troubleshooting.md`。
 
 ## 环境要求
 
@@ -30,7 +32,7 @@ npm start
 npm run dist
 ```
 
-产物位于 `release/XHS Note Monitor Setup 0.1.0.exe`（约 288 MB）。首次安装无需单独安装 Playwright 浏览器。
+产物位于 `release/XHS Note Monitor Setup 0.1.1.exe`（约 290 MB）。首次安装无需单独安装 Playwright 浏览器。
 
 开发测试：
 
@@ -91,7 +93,7 @@ docs/            任务书调研、架构决策、测试报告
 1. **商品笔记过滤未实现**：创作者中心当前页面未提供商品笔记标识，按任务书不得用标题/文案关键词推测。用户已确认（DEC-001）：第一版监控最近 N 个自然日的**全部已发布笔记**。数据模型保留可空 `is_product_note` / `note_type` 字段以便后续扩展。
 2. **Chromium 版本**：Playwright 1.65.1 对应的 chromium-1255 已下载并验证；安装包已随附该浏览器。
 3. **真实 Webhook 未验证**：真实账号登录与采集已验证；但未向真实企业微信/飞书/钉钉机器人发送消息（需用户提供测试地址与密钥）。Webhook 相关自动化测试使用本地 HTTP 服务。
-4. **GUI 验证受限**：当前自动化会话无法看到 Electron 窗口；已用真实浏览器加载管理页面并注入 IPC mock 验证 UI 渲染与交互。
+4. **GUI 验证方式**：自动化会话无法直接看到 Electron 窗口；改用 CDP 连接 Electron 渲染进程验证真实界面交互（已通过），并在真实浏览器中用忠实模拟 contextBridge 的 IPC mock 跑完整 UI 测试。开机自启仍需用户在桌面会话实测。
 5. **安装包未做代码签名**：安装时 Windows 可能提示「未知发布者」，需用户手动确认；这是个人自用工具的预期行为。
 
 ## 合规说明
