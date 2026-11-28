@@ -59,9 +59,11 @@ git push origin v0.1.1
 https://github.com/mufeng510/XHS-Note-Monitor/releases/tag/v0.1.0
 资产 `XHS.Note.Monitor.Setup.0.1.0.exe`（约 286 MB）。打包步骤使用 `--publish never`，由 `action-gh-release` 统一发布，避免 electron-builder 隐式发布缺少令牌而失败。**注意：该版本有「无法点击」缺陷，请勿使用。**
 
-**已验证（2026-11-28，当前版本）**：推送 `v0.1.1` 后 CI 全流程通过（run `46128210029`，7m3s，54/54 测试通过），Release 已发布并标记为 Latest：
+**已验证（2026-11-28）**：推送 `v0.1.1` 后 CI 全流程通过（run `46128210029`，7m3s，54/54 测试通过），Release 已发布：
 https://github.com/mufeng510/XHS-Note-Monitor/releases/tag/v0.1.1
-资产 `XHS.Note.Monitor.Setup.0.1.1.exe`（约 286 MB）。此版本修复了安装包全部控件无法点击的问题。
+资产 `XHS.Note.Monitor.Setup.0.1.1.exe`（约 286 MB）。此版本修复了安装包全部控件无法点击的问题，但不含自动更新功能。
+
+**当前版本 v0.2.0（发布流程进行中）**：新增自动更新（GitHub Release 检查 + 一键下载静默安装），65/65 测试通过。发布后请从这里安装：https://github.com/mufeng510/XHS-Note-Monitor/releases/latest
 
 ## 自动更新
 

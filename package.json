@@ -1,6 +1,6 @@
 {
   "name": "xhs-note-monitor",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "description": "Windows local desktop app for monitoring published notes",
   "main": "dist/src/main/index.js",
