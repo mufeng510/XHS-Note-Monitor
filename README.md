@@ -63,7 +63,9 @@ https://github.com/mufeng510/XHS-Note-Monitor/releases/tag/v0.1.0
 https://github.com/mufeng510/XHS-Note-Monitor/releases/tag/v0.1.1
 资产 `XHS.Note.Monitor.Setup.0.1.1.exe`（约 286 MB）。此版本修复了安装包全部控件无法点击的问题，但不含自动更新功能。
 
-**当前版本 v0.2.0（发布流程进行中）**：新增自动更新（GitHub Release 检查 + 一键下载静默安装），65/65 测试通过。发布后请从这里安装：https://github.com/mufeng510/XHS-Note-Monitor/releases/latest
+**已验证（2026-11-28，当前版本）**：推送 `v0.2.0` 后 CI 全流程通过（run `46151965190`，5m7s，65/65 测试通过），Release 已发布并标记为 Latest：
+https://github.com/mufeng510/XHS-Note-Monitor/releases/tag/v0.2.0
+资产 `XHS.Note.Monitor.Setup.0.2.0.exe`（约 288 MB）。此版本新增自动更新；匿名 GitHub API 已确认可返回 `v0.2.0`。请安装此版本以启用自动更新。
 
 ## 自动更新
 

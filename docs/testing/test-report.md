@@ -56,6 +56,7 @@ npm test
 - Chromium 1255 已成功下载；全部浏览器测试改用 Playwright 默认匹配版本，无旧版回退，`verify-runtime` 与 54 项测试均通过。
 - `npm run dist` 生成 NSIS 安装包 `release/XHS Note Monitor Setup 0.1.1.exe`（2026-11-28，含点击失效修复）；构建后原生模块重建未影响 Node 测试。
 - GitHub Release v0.1.1 已发布（2026-11-28，CI run `46128210029` 成功，7m3s）：https://github.com/mufeng510/XHS-Note-Monitor/releases/tag/v0.1.1 ，资产 `XHS.Note.Monitor.Setup.0.1.1.exe`（300,192,761 字节）。CI 中 `npm test` 54/54 通过。
+- GitHub Release v0.2.0 已发布（2026-11-28，CI run `46151965190` 成功，5m7s）：https://github.com/mufeng510/XHS-Note-Monitor/releases/tag/v0.2.0 ，资产 `XHS.Note.Monitor.Setup.0.2.0.exe`（302,258,662 字节）。CI 中 `npm test` 65/65 通过；匿名 API `releases/latest` 返回 `v0.2.0`。
 - **CDP 实测（2026-11-28，开发版 + 重新打包版均 PASS）**：`window.api` 描述符 `configurable:false`（确为 contextBridge 环境）；点击导航按钮后 `section.active` 从 `dashboard` 切到 `accounts`；设置页经真实 IPC 读回阈值 `80`；笔记表格存在；无 pageerror。命令输出摘要：`INITIAL: {"statsFilled":true,"active":"dashboard","apiDescriptor":false}` / `NAV CLICK -> active section: accounts PASS` / `SETTINGS LOADED threshold_views: "80" PASS` / `RESULT: PASS`。
 
 ## 尚未覆盖 / BLOCKED
