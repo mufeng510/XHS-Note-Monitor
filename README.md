@@ -8,7 +8,7 @@ Windows 本地桌面工具：管理多个小红书账号，在允许时段内以
 
 **尚未完成**：安装包代码签名；用户桌面实测开机自启；发布含 2026-11-28 修复的新 Release。真实账号登录态与采集（`docs/testing/real-account-verification.md`）及真实 Webhook 送达（企业微信，业务码 0 成功）均已完成现场验证。
 
-> **重要（2026-11-28）**：GitHub Release v0.1.0 的安装包存在「窗口能打开但所有控件点不动」的缺陷（渲染脚本与 contextBridge 全局名冲突）。已在 `v0.1.1` 修复：渲染脚本变量改名、UI 测试忠实模拟 contextBridge 并新增 pageerror 断言。**请安装 v0.1.1 安装包，不要再使用 v0.1.0 的旧文件。** 详见 `docs/knowledge/troubleshooting.md`。
+> **重要（2026-11-28）**：GitHub Release v0.1.0 的安装包存在「窗口能打开但所有控件点不动」的缺陷（渲染脚本与 contextBridge 全局名冲突）。已在 `v0.1.1` 修复。**请至少安装 v0.2.1，不要再使用 v0.1.0 的旧文件。** 详见 `docs/knowledge/troubleshooting.md`。
 
 ## 环境要求
 
@@ -32,7 +32,7 @@ npm start
 npm run dist
 ```
 
-产物位于 `release/XHS Note Monitor Setup 0.1.1.exe`（约 290 MB）。首次安装无需单独安装 Playwright 浏览器。
+产物位于 `release/XHS Note Monitor Setup 0.2.1.exe`（约 290 MB）。首次安装无需单独安装 Playwright 浏览器。
 
 开发测试：
 
@@ -49,8 +49,8 @@ npm run typecheck # TypeScript 类型检查
 - **发布 Release**：推送 `v` 开头的标签即自动构建并发布安装包到 GitHub Releases：
 
 ```powershell
-git tag v0.1.1
-git push origin v0.1.1
+git tag v0.2.1
+git push origin v0.2.1
 ```
 
 发布需要仓库开启 Actions 的 `contents: write` 权限（workflow 已声明）。安装包未代码签名，下载时 Windows 可能提示「未知发布者」。
@@ -63,9 +63,12 @@ https://github.com/mufeng510/XHS-Note-Monitor/releases/tag/v0.1.0
 https://github.com/mufeng510/XHS-Note-Monitor/releases/tag/v0.1.1
 资产 `XHS.Note.Monitor.Setup.0.1.1.exe`（约 286 MB）。此版本修复了安装包全部控件无法点击的问题，但不含自动更新功能。
 
-**已验证（2026-11-28，当前版本）**：推送 `v0.2.0` 后 CI 全流程通过（run `46151965190`，5m7s，65/65 测试通过），Release 已发布并标记为 Latest：
+**已验证（2026-11-28）**：推送 `v0.2.0` 后 CI 全流程通过（run `46151965190`，5m7s，65/65 测试通过），Release 已发布并标记为 Latest：
 https://github.com/mufeng510/XHS-Note-Monitor/releases/tag/v0.2.0
-资产 `XHS.Note.Monitor.Setup.0.2.0.exe`（约 288 MB）。此版本新增自动更新；匿名 GitHub API 已确认可返回 `v0.2.0`。请安装此版本以启用自动更新。
+资产 `XHS.Note.Monitor.Setup.0.2.0.exe`（约 288 MB）。此版本新增自动更新；匿名 GitHub API 已确认可返回 `v0.2.0`。
+
+**v0.2.1（2026-11-30，待发布）**：修复「人工登录后登录状态一直显示 unknown」与「备份实际成功却显示失败」两个缺陷；补齐关键操作日志。`npm test` 76/76。推送 `v0.2.1` 后 CI 自动构建发布，发布地址：
+https://github.com/mufeng510/XHS-Note-Monitor/releases/tag/v0.2.1
 
 ## 自动更新
 
