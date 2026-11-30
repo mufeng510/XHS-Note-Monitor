@@ -26,7 +26,8 @@ Windows 10/11 本地桌面应用，个人自用。管理 4~10 个小红书账号
 - **安装包点击失效已修复（2026-11-28）**：用户实测 GitHub Release v0.1.0 安装包「能打开但所有控件点不动」。CDP 复现确认：preload 的 `contextBridge` 把 `window.api` 定义为不可配置全局属性，renderer 顶层 `const api = window.api || {}` 抛 `SyntaxError`，整页脚本未执行。改名 `ipcBridge` 修复；UI 测试 mock 改为 `Object.defineProperty` 忠实模拟并加 pageerror 断言。`npm test` 54/54，开发版与重新打包版 CDP 实测导航/设置/表格交互全部 PASS。修复版本 v0.1.1 已发布（2026-11-28，CI run `46128210029` 成功，Release Latest，资产 `XHS.Note.Monitor.Setup.0.1.1.exe`）；v0.1.0 仍为有问题的旧构建，请勿使用。详见 `docs/knowledge/troubleshooting.md`。
 - **自动更新已实现（2026-11-28）**：启动 3 秒后台检查 + 每 6 小时复查 GitHub Releases；发现新版本显示横幅，一键下载（带进度）→ NSIS `/S` 静默安装 → 自动重启。仅接受本项目 Releases 的 HTTPS 资产（含 GitHub CDN 重定向）；开发环境只检查不安装。`npm test` → **65/65 通过**；开发版与重新打包版 CDP 实测：启动检查显示「已是最新版本」、临时降版本后横幅正确出现「发现新版本 v0.1.1（当前 v0.1.0）」、无 pageerror。因仓库原为私有导致匿名 API 404，经用户确认已改为 public（副作用：Actions 历史/日志公开）。详见 `docs/knowledge/troubleshooting.md`。
 - v0.2.0 已发布验证（2026-11-28，CI run `46151965190` 成功，Release Latest，资产 `XHS.Note.Monitor.Setup.0.2.0.exe`；匿名 API 返回 `v0.2.0`）。
-- 尚未完成：任务 14（用户桌面会话安装 v0.2.0 并实测自启与自动更新）、安装包代码签名。
+- **登录状态 unknown 缺陷已修复（2026-11-30）**：用户实测人工登录后「登录状态」始终为 `unknown`。根因是 `accounts.login_status` 除了一次性导入脚本外没有任何应用写入路径。新增 `src/collector/login-status.ts`（正常有头浏览器读页面判定）、`setAccountLoginStatus`、IPC `accounts:checkLogin` / `accounts:manualCheck`、preload `checkLogin` / `manualCheckAccount`、UI「检查登录」按钮与中文状态标签；采集成功/登录失效时同步状态。`npm test` **72/72**；修复版打包后用户在桌面会话真实扫码登录，CDP 实测 UI 由「未知（未检测）」→「已登录」、DB `login_status='logged_in'`。详见 `docs/knowledge/troubleshooting.md`。
+- 尚未完成：任务 14（用户桌面会话安装 v0.2.0 并实测自启与自动更新）、安装包代码签名；本轮登录态修复尚未发布为新 Release（需版本升级 + CI 发布，须用户批准后再推送标签）。
 
 ## 关键约束（风控红线）
 

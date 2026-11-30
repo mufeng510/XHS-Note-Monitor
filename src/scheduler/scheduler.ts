@@ -7,6 +7,7 @@ import {
   getNumberSetting,
   getSetting,
   listAccounts,
+  setAccountLoginStatus,
   setAccountStatus,
   type AccountRow
 } from '../storage/repository';
@@ -251,12 +252,16 @@ export class Scheduler {
           });
           if (!isRetryable(failure.class)) {
             setAccountStatus(db, claim.accountId, 'paused_error');
+            if (failure.class === 'login_expired' || failure.class === 'unexpected_redirect') {
+              setAccountLoginStatus(db, claim.accountId, 'expired');
+            }
             this.notifyAnomaly(claim.accountId, account.nickname, failure.class, now);
           }
         }
         return true;
       }
 
+      setAccountLoginStatus(db, claim.accountId, 'logged_in');
       const outcome = processBatch({
         db,
         accountId: claim.accountId,

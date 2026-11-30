@@ -12,10 +12,10 @@ npm test
 
 | 指标 | 数值 |
 | --- | --- |
-| 测试总数 | 65 |
-| 通过 | 65 |
+| 测试总数 | 72 |
+| 通过 | 72 |
 | 失败 | 0 |
-| 命令输出摘要 | `ℹ tests 65 / ℹ pass 65 / ℹ fail 0` |
+| 命令输出摘要 | `ℹ tests 72 / ℹ pass 72 / ℹ fail 0`（2026-11-30，含登录态检测新增 7 项） |
 
 ## 覆盖清单
 
@@ -32,6 +32,12 @@ npm test
 - `tests/notification-service.test.ts`：禁用不发送；成功后不重发；失败退避与耗尽；手动重发；崩溃恢复保留幂等键；异常每日提醒同日去重、恢复清代次后跨次重提醒、入队失败不影响采集。
 - `tests/scheduler.test.ts`：09:00–21:00 时间窗；`task_key` 去重；真实浏览器执行任务并落快照/达标事件；全局最小间隔；全部达标账号降低频率、临窗口末端笔记优先任务、`security_check` 不自动重试且每日最多一次异常提醒。
 - 关键修复：`claimNextTask` 现写回 `attempts`（此前恒为 0 导致 `maxAttempts` 失效）；账号恢复（`setAccountStatus(active)`）递增异常提醒代次，使同日再次异常可重新提醒。
+
+### 登录状态检测（PASS，2026-11-30 新增）
+
+- `tests/login-status.test.ts`：**有头 Chromium** 打开本地模拟页，验证 `.note-card` / 创作中心标识 → `logged_in`，扫码登录文案 / passport 跳转 → `expired`，不可访问 / 空白页超时 → `error`；并验证 `setAccountLoginStatus` 持久化后可回读。
+- `tests/ui.test.ts`：新增「检查登录」按钮的 IPC 调用断言与结果文案断言；账号表登录状态列显示中文标签。
+- **真实登录实测（修复版打包产物）**：用户在其桌面会话（session 1）人工扫码登录独立 profile；CDP 点击「检查登录」后，UI 从「未知（未检测）」变为「已登录」，结果文案「账号 1 登录状态：已登录。」，数据库 `accounts.login_status = 'logged_in'`。详见 `docs/knowledge/troubleshooting.md`。
 
 ### 自动更新（PASS）
 
@@ -58,6 +64,7 @@ npm test
 - GitHub Release v0.1.1 已发布（2026-11-28，CI run `46128210029` 成功，7m3s）：https://github.com/mufeng510/XHS-Note-Monitor/releases/tag/v0.1.1 ，资产 `XHS.Note.Monitor.Setup.0.1.1.exe`（300,192,761 字节）。CI 中 `npm test` 54/54 通过。
 - GitHub Release v0.2.0 已发布（2026-11-28，CI run `46151965190` 成功，5m7s）：https://github.com/mufeng510/XHS-Note-Monitor/releases/tag/v0.2.0 ，资产 `XHS.Note.Monitor.Setup.0.2.0.exe`（302,258,662 字节）。CI 中 `npm test` 65/65 通过；匿名 API `releases/latest` 返回 `v0.2.0`。
 - **CDP 实测（2026-11-28，开发版 + 重新打包版均 PASS）**：`window.api` 描述符 `configurable:false`（确为 contextBridge 环境）；点击导航按钮后 `section.active` 从 `dashboard` 切到 `accounts`；设置页经真实 IPC 读回阈值 `80`；笔记表格存在；无 pageerror。命令输出摘要：`INITIAL: {"statsFilled":true,"active":"dashboard","apiDescriptor":false}` / `NAV CLICK -> active section: accounts PASS` / `SETTINGS LOADED threshold_views: "80" PASS` / `RESULT: PASS`。
+- **会话隔离（2026-11-30 实测）**：自动化 shell 运行在 session 0（services），用户桌面为 session 1（console/jerry）。从 session 0 启动的 Electron/Chromium 窗口在用户桌面完全不可见；需由用户在 session 1 运行 `run-debug-app.bat`（用 `--remote-debugging-port=9222` 启动修复版），再由 CDP 连接验证。登录账号的真实浏览器同样必须在 session 1 启动才能被用户扫码。
 
 ## 尚未覆盖 / BLOCKED
 

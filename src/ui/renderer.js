@@ -349,16 +349,28 @@ async function openDetail(pk) {
 
 // ---------- 账号管理 ----------
 
+const LOGIN_STATUS_LABELS = {
+  unknown: '未知（未检测）',
+  logged_in: '已登录',
+  expired: '已失效',
+  error: '检测失败'
+};
+
+function loginStatusLabel(value) {
+  return LOGIN_STATUS_LABELS[value] || esc(value || '未知');
+}
+
 async function refreshAccounts() {
   const rows = asArray(await safeCall('listAccounts', [], []));
   $('accounts-table').querySelector('tbody').innerHTML = rows.map((a) => `
     <tr>
       <td>${esc(a.id)}</td><td>${esc(a.nickname)}</td><td>${esc(a.remark)}</td>
-      <td>${esc(a.login_status)}</td><td>${esc(a.monitor_status)}</td>
+      <td>${loginStatusLabel(a.login_status)}</td><td>${esc(a.monitor_status)}</td>
       <td>${esc(a.last_success_at || '—')}</td><td>${esc(a.last_error_at || '—')}</td>
       <td>${esc(a.monitored_note_count ?? '—')}</td>
       <td>
         <button class="link" data-action="open-browser" data-id="${esc(a.id)}">打开浏览器</button>
+        <button class="link" data-action="check-login" data-id="${esc(a.id)}">检查登录</button>
         <button class="link" data-action="manual-check" data-id="${esc(a.id)}">检查</button>
         <button class="link" data-action="edit-remark" data-id="${esc(a.id)}" data-remark="${esc(a.remark || '')}">备注</button>
         <button class="link" data-action="view-logs" data-id="${esc(a.id)}">日志</button>
@@ -579,6 +591,19 @@ document.addEventListener('click', async (event) => {
         }
         await safeCall('manualCheckAccount', [id]);
         $('account-action-result').textContent = `已触发账号 ${id} 的手动检查。`;
+        break;
+      }
+      case 'check-login': {
+        if (typeof ipcBridge.checkLogin !== 'function') {
+          $('account-action-result').textContent = '当前版本暂不支持登录状态检测（缺少 checkLogin 接口）。';
+          break;
+        }
+        $('account-action-result').textContent = `正在检测账号 ${id} 的登录状态…`;
+        const status = await safeCall('checkLogin', [id], null);
+        await refreshAccounts();
+        $('account-action-result').textContent = status
+          ? `账号 ${id} 登录状态：${loginStatusLabel(status)}。`
+          : `账号 ${id} 登录状态检测失败。`;
         break;
       }
       case 'pause':

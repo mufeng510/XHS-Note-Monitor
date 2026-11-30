@@ -31,3 +31,19 @@
 - **现象三**：静默安装辅助进程原计划用 `electron.exe -e <script>`，实测不执行。
 - **修复**：改为写出 `.ps1` 脚本，用 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File` 分离式启动；脚本延迟 2 秒、以 `/S` 静默安装、安装成功（exit 0）后重启应用。
 - **验证**：`npm test` 65/65；开发版与打包版 CDP 实测 `up-to-date` 与 `available` 两条路径均 PASS，无 pageerror。
+
+## 2026-11-30 — 人工登录后账号「登录状态」一直显示 unknown（实测 + 代码核查）
+
+- **现象**：用户在打包版中添加账号、点击「打开浏览器」并完成小红书扫码登录后，账号管理页「登录状态」列始终显示 `unknown`；但重新打开浏览器时页面确实是已登录的创作者中心。
+- **来源**：用户实测报告 + 源码核查 + 修复版真实登录复测。
+- **根因**：`accounts.login_status` 在迁移中默认 `unknown`，UI 原样显示该字段；但**应用自身没有任何代码路径写入该字段**——除了一次性脚本 `scripts/import-real-collection.mjs` 手工 `UPDATE` 外，主进程、调度器、UI 均只读不写。preload 也没有 `checkLogin` 接口，UI 没有「检查登录」按钮。因此无论人工登录是否成功，状态永远不会变化。
+- **修复**：
+  1. 新增 `src/collector/login-status.ts`：用账号独立 profile 的正常有头浏览器打开笔记管理页，只读页面展示内容与 URL 判定 `logged_in` / `expired` / `error`（复用 `detectRisk` 识别登录失效信号，不绕验证码、不用无头、不调未公开接口）。
+  2. `repository.ts` 新增 `setAccountLoginStatus` 并约束取值；`scheduler.ts` 在采集成功时置 `logged_in`、登录失效类失败时置 `expired`。
+  3. 主进程新增 `accounts:checkLogin` / `accounts:manualCheck` IPC；preload 暴露 `checkLogin` 与缺失的 `manualCheckAccount`；UI 新增「检查登录」按钮、中文状态标签与结果提示；登录确认后把 `new` 账号置为 `active`，使其可被调度器采集。
+- **实测证据**：
+  - `npm run typecheck` 通过；`npm test` 72/72（新增 7 项登录态检测与持久化测试）。
+  - 修复版重新打包（`npm run dist`）后，用户在桌面会话人工扫码登录；CDP 点击「检查登录」输出：`BEFORE: 未知（未检测）` → `AFTER: 已登录`，`RESULT: 账号 1 登录状态：已登录。`，数据库 `accounts.login_status = 'logged_in'`。
+  - 打包前同一账号状态为 `unknown`，证明是上述代码路径缺失而非页面识别问题。
+- **会话隔离注意**：自动化 shell 在 session 0，用户桌面在 session 1；从 shell 启动的窗口用户不可见。需用户运行 `run-debug-app.bat` 在 session 1 启动应用并开调试端口，浏览器登录窗口也必须在 session 1。
+- **适用范围**：任何只在数据库中定义状态字段、却没有写入路径的 UI 展示；上线前应核查每个状态字段是否有明确的写入方与触发时机。

@@ -115,6 +115,15 @@ export function setAccountStatus(db: Db, id: number, status: string): void {
   }
 }
 
+export type AccountLoginStatus = 'unknown' | 'logged_in' | 'expired' | 'error';
+
+/** 更新登录状态；与 accounts 表 CHECK 约束保持一致。 */
+export function setAccountLoginStatus(db: Db, id: number, status: AccountLoginStatus): void {
+  db.prepare(
+    'UPDATE accounts SET login_status = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL'
+  ).run(status, new Date().toISOString(), id);
+}
+
 export interface NoteInput {
   readonly platformNoteId: string;
   readonly title: string | null;

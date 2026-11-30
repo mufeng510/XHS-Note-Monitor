@@ -86,7 +86,7 @@ test('管理界面在真实浏览器中渲染全部页面与交互', async () =>
     let accounts = data.accounts.slice();
     const settings = Object.assign({}, data.settings);
     w.__savedSettings = [];
-    w.__calls = { updateRemark: [], manualCheck: [], retry: [], deleteAccount: [], restore: [], installUpdate: [] };
+    w.__calls = { updateRemark: [], manualCheck: [], checkLogin: [], retry: [], deleteAccount: [], restore: [], installUpdate: [] };
     // Electron 的 contextBridge.exposeInMainWorld('api', ...) 会定义不可配置的属性。
     // 必须按同样方式注入，才能捕获渲染脚本顶层 `const api` 与之冲突导致整页失效的问题。
     Object.defineProperty(w, 'api', {
@@ -110,6 +110,7 @@ test('管理界面在真实浏览器中渲染全部页面与交互', async () =>
         },
         setAccountStatus: async () => {},
         openBrowser: async () => true,
+        checkLogin: async (id: number) => { w.__calls.checkLogin.push(id); return 'logged_in'; },
         manualCheckAccount: async (id: number) => { w.__calls.manualCheck.push(id); },
         updateAccountRemark: async (id: number, remark: string) => { w.__calls.updateRemark.push([id, remark]); },
         accountLogs: async () => data.accountLogs,
@@ -222,6 +223,10 @@ test('管理界面在真实浏览器中渲染全部页面与交互', async () =>
     assert.deepEqual(await page.evaluate(() => (window as unknown as { __calls: Record<string, unknown[]> }).__calls.updateRemark), [[1, '测试备注']]);
     await page.locator('[data-action="manual-check"]').first().click();
     assert.deepEqual(await page.evaluate(() => (window as unknown as { __calls: Record<string, unknown[]> }).__calls.manualCheck), [1]);
+    await page.locator('[data-action="check-login"]').first().click();
+    assert.deepEqual(await page.evaluate(() => (window as unknown as { __calls: Record<string, unknown[]> }).__calls.checkLogin), [1]);
+    assert.match(await page.locator('#account-action-result').innerText(), /已登录/);
+    assert.match(await page.locator('#accounts-table tbody').innerText(), /已登录/);
     await page.locator('[data-action="view-logs"]').first().click();
     assert.match(await page.locator('#account-log-view').innerText(), /captcha/);
     await page.keyboard.press('Escape');

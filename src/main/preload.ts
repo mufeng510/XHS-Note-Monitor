@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('api', {
   addAccount: (nickname: string) => ipcRenderer.invoke('accounts:add', nickname),
   setAccountStatus: (id: number, status: string) => ipcRenderer.invoke('accounts:status', id, status),
   openBrowser: (id: number) => ipcRenderer.invoke('accounts:openBrowser', id),
+  checkLogin: (id: number) => ipcRenderer.invoke('accounts:checkLogin', id),
+  manualCheckAccount: (id: number) => ipcRenderer.invoke('accounts:manualCheck', id),
   getSettings: () => ipcRenderer.invoke('settings:get'),
   setSetting: (key: string, value: string) => ipcRenderer.invoke('settings:set', key, value),
   reachedNotes: () => ipcRenderer.invoke('notes:reached'),

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import type { BrowserContext } from 'playwright';
+import { detectLoginStatus } from '../collector/login-status';
 import { openDatabase, type Db } from '../storage/db';
 import {
   createAccount,
@@ -11,6 +12,7 @@ import {
   enqueueNotification,
   enqueueTask,
   getNoteDetail,
+  getNumberSetting,
   getSetting,
   listAccountLogs,
   listAccounts,
@@ -18,6 +20,7 @@ import {
   listNotesInWindow,
   recoverOnStartup,
   seedSettings,
+  setAccountLoginStatus,
   setAccountStatus,
   setSetting,
   SETTING_DEFAULTS,
@@ -162,6 +165,38 @@ function registerIpc(): void {
     await page.goto('https://creator.xiaohongshu.com/new/note-manager');
     await page.bringToFront();
     return true;
+  });
+
+  // 人工登录完成后由用户触发：用同一独立 profile 打开正常页面判定登录态并落库。
+  ipcMain.handle('accounts:checkLogin', async (_event, id: number) => {
+    const account = listAccounts(db).find((a) => a.id === id);
+    if (!account) return undefined;
+    const context = await openAccountContext(id, account.user_data_dir);
+    const page = context.pages()[0] ?? await context.newPage();
+    const status = await detectLoginStatus(page, {
+      navigationTimeoutMs: getNumberSetting(db, 'navigation_timeout_ms'),
+      waitTimeoutMs: Math.min(getNumberSetting(db, 'navigation_timeout_ms'), 15_000)
+    });
+    setAccountLoginStatus(db, id, status);
+    // 登录确认后，新账号即可进入监控（否则 monitor_status=new 会被调度器跳过）。
+    if (status === 'logged_in' && account.monitor_status === 'new') {
+      setAccountStatus(db, id, 'active');
+    }
+    await page.bringToFront();
+    return status;
+  });
+
+  // 单账号手动检查：显式触发的任务允许从 new 状态进入采集，processBatch 会置为 active。
+  ipcMain.handle('accounts:manualCheck', (_event, id: number) => {
+    const account = listAccounts(db).find((a) => a.id === id);
+    if (!account) return false;
+    const key = `manual:${id}:${Date.now()}`;
+    return enqueueTask(db, {
+      key,
+      accountId: id,
+      kind: 'manual_check',
+      scheduledAt: new Date().toISOString()
+    });
   });
 
   ipcMain.handle('settings:get', () => {
