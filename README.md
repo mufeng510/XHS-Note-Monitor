@@ -67,8 +67,9 @@ https://github.com/mufeng510/XHS-Note-Monitor/releases/tag/v0.1.1
 https://github.com/mufeng510/XHS-Note-Monitor/releases/tag/v0.2.0
 资产 `XHS.Note.Monitor.Setup.0.2.0.exe`（约 288 MB）。此版本新增自动更新；匿名 GitHub API 已确认可返回 `v0.2.0`。
 
-**v0.2.1（2026-11-30，待发布）**：修复「人工登录后登录状态一直显示 unknown」与「备份实际成功却显示失败」两个缺陷；补齐关键操作日志。`npm test` 76/76。推送 `v0.2.1` 后 CI 自动构建发布，发布地址：
+**已验证（2026-11-30，当前版本）**：推送 `v0.2.1` 后 CI 全流程通过（run `46435795879`，3m58s，76/76 测试通过），Release 已发布并标记为 Latest：
 https://github.com/mufeng510/XHS-Note-Monitor/releases/tag/v0.2.1
+资产 `XHS.Note.Monitor.Setup.0.2.1.exe`。修复「人工登录后登录状态一直显示 unknown」与「备份实际成功却显示失败」两个缺陷，补齐关键操作日志；匿名 GitHub API 已确认返回 `v0.2.1`。请安装此版本。
 
 ## 自动更新
 

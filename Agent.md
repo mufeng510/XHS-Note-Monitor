@@ -28,7 +28,8 @@ Windows 10/11 本地桌面应用，个人自用。管理 4~10 个小红书账号
 - v0.2.0 已发布验证（2026-11-28，CI run `46151965190` 成功，Release Latest，资产 `XHS.Note.Monitor.Setup.0.2.0.exe`；匿名 API 返回 `v0.2.0`）。
 - **登录状态 unknown 缺陷已修复（2026-11-30）**：用户实测人工登录后「登录状态」始终为 `unknown`。根因是 `accounts.login_status` 除了一次性导入脚本外没有任何应用写入路径。新增 `src/collector/login-status.ts`（正常有头浏览器读页面判定）、`setAccountLoginStatus`、IPC `accounts:checkLogin` / `accounts:manualCheck`、preload `checkLogin` / `manualCheckAccount`、UI「检查登录」按钮与中文状态标签；采集成功/登录失效时同步状态。`npm test` **76/76**；修复版打包后用户在桌面会话真实扫码登录，CDP 实测 UI 由「未知（未检测）」→「已登录」、DB `login_status='logged_in'`。
 - **真实环境完整测试（2026-11-30）**：桌面会话逐项走查仪表盘、真实采集（12 卡片 → 365 天窗口落库 11 篇/11 快照/9 达标/10 通知）、达标笔记与详情、笔记管理、五面板统计、按天数查看、通知、备份恢复；全程无 pageerror。期间发现并修复「备份实际成功但界面误报失败」的 IPC 返回契约缺陷（`db:backup`/`db:restore` 统一返回 `{ok,path,error}`，新增 `tests/ipc-contract.test.ts`）。随后补齐操作日志缺口：新增 `logOperation` 统一写入口，在账号状态变更、登录检测、采集流水线（快照/达标/通知/批次）、调度任务结果、备份恢复等关键节点写 `operation_logs`，并修复 `listAccountLogs` 未 SELECT `task_id` 的问题；新增 `tests/operation-log.test.ts`。`npm test` **76/76**，产物重新打包；真实环境日志页与账号日志弹窗均显示 `TASK_CLAIMED` / `BATCH_PROCESSED` / `TASK_SUCCEEDED` 等真实记录，无 pageerror。详见 `docs/knowledge/troubleshooting.md` 与 `docs/testing/test-report.md`。
-- 尚未完成：任务 14（用户桌面会话安装 v0.2.0 并实测自启与自动更新）、安装包代码签名；本轮登录态修复尚未发布为新 Release（需版本升级 + CI 发布，须用户批准后再推送标签）。
+- **v0.2.1 已发布验证（2026-11-30）**：CI run `46435795879` 成功（3m58s，76/76 测试），Release Latest，资产 `XHS.Note.Monitor.Setup.0.2.1.exe`；匿名 API 返回 `v0.2.1`。含登录态检测、备份/恢复契约修复、操作日志补齐。
+- 尚未完成：任务 14（用户桌面会话安装并实测自启与自动更新）、安装包代码签名。
 
 ## 关键约束（风控红线）
 

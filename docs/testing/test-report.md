@@ -65,6 +65,7 @@ npm test
 - `npm run dist` 生成 NSIS 安装包 `release/XHS Note Monitor Setup 0.1.1.exe`（2026-11-28，含点击失效修复）；构建后原生模块重建未影响 Node 测试。
 - GitHub Release v0.1.1 已发布（2026-11-28，CI run `46128210029` 成功，7m3s）：https://github.com/mufeng510/XHS-Note-Monitor/releases/tag/v0.1.1 ，资产 `XHS.Note.Monitor.Setup.0.1.1.exe`（300,192,761 字节）。CI 中 `npm test` 54/54 通过。
 - GitHub Release v0.2.0 已发布（2026-11-28，CI run `46151965190` 成功，5m7s）：https://github.com/mufeng510/XHS-Note-Monitor/releases/tag/v0.2.0 ，资产 `XHS.Note.Monitor.Setup.0.2.0.exe`（302,258,662 字节）。CI 中 `npm test` 65/65 通过；匿名 API `releases/latest` 返回 `v0.2.0`。
+- GitHub Release v0.2.1 已发布（2026-11-30，CI run `46435795879` 成功，3m58s）：https://github.com/mufeng510/XHS-Note-Monitor/releases/tag/v0.2.1 ，资产 `XHS.Note.Monitor.Setup.0.2.1.exe`。CI 中 `npm test` 76/76 通过；匿名 API `releases/latest` 返回 `v0.2.1`。含登录态检测、备份/恢复契约修复与操作日志补齐。
 - **CDP 实测（2026-11-28，开发版 + 重新打包版均 PASS）**：`window.api` 描述符 `configurable:false`（确为 contextBridge 环境）；点击导航按钮后 `section.active` 从 `dashboard` 切到 `accounts`；设置页经真实 IPC 读回阈值 `80`；笔记表格存在；无 pageerror。命令输出摘要：`INITIAL: {"statsFilled":true,"active":"dashboard","apiDescriptor":false}` / `NAV CLICK -> active section: accounts PASS` / `SETTINGS LOADED threshold_views: "80" PASS` / `RESULT: PASS`。
 - **会话隔离（2026-11-30 实测）**：自动化 shell 运行在 session 0（services），用户桌面为 session 1（console/jerry）。从 session 0 启动的 Electron/Chromium 窗口在用户桌面完全不可见；需由用户在 session 1 运行 `run-debug-app.bat`（用 `--remote-debugging-port=9222` 启动修复版），再由 CDP 连接验证。登录账号的真实浏览器同样必须在 session 1 启动才能被用户扫码。
 
