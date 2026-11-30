@@ -101,6 +101,15 @@ export function setAccountStatus(db: Db, id: number, status: string): void {
     new Date().toISOString(),
     id
   );
+  if (!previous || previous.monitor_status !== status) {
+    logOperation(db, {
+      module: 'Account',
+      event: 'MONITOR_STATUS_CHANGED',
+      message: `监控状态 ${previous?.monitor_status ?? '(missing)'} → ${status}`,
+      accountId: id,
+      detail: { from: previous?.monitor_status ?? null, to: status }
+    });
+  }
   // 账号从异常态恢复时递增异常提醒代次：同一自然日再次异常可重新提醒，历史通知保留。
   // 与 notification/anomaly.ts 的 clearAccountAnomalyReminder 保持同一键约定且幂等。
   if (status === 'active' && previous && previous.monitor_status !== 'active') {
@@ -119,9 +128,21 @@ export type AccountLoginStatus = 'unknown' | 'logged_in' | 'expired' | 'error';
 
 /** 更新登录状态；与 accounts 表 CHECK 约束保持一致。 */
 export function setAccountLoginStatus(db: Db, id: number, status: AccountLoginStatus): void {
+  const previous = db.prepare('SELECT login_status FROM accounts WHERE id = ?').get(id) as
+    | { login_status: string }
+    | undefined;
   db.prepare(
     'UPDATE accounts SET login_status = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL'
   ).run(status, new Date().toISOString(), id);
+  if (!previous || previous.login_status !== status) {
+    logOperation(db, {
+      module: 'Account',
+      event: 'LOGIN_STATUS_CHANGED',
+      message: `登录状态 ${previous?.login_status ?? '(missing)'} → ${status}`,
+      accountId: id,
+      detail: { from: previous?.login_status ?? null, to: status }
+    });
+  }
 }
 
 export interface NoteInput {
@@ -647,6 +668,38 @@ export function updateAccountRemark(db: Db, id: number, remark: string | null): 
   return result.changes === 1;
 }
 
+export type OperationLogLevel = 'debug' | 'info' | 'warn' | 'error';
+
+export interface OperationLogInput {
+  readonly level?: OperationLogLevel;
+  readonly module: string;
+  readonly event: string;
+  readonly message: string;
+  readonly accountId?: number | null;
+  readonly noteId?: number | null;
+  readonly taskId?: number | null;
+  readonly detail?: Record<string, unknown> | null;
+}
+
+/** 关键操作日志统一写入口；字段长度与内容做上限，避免日志表膨胀或泄露大段文本。 */
+export function logOperation(db: Db, input: OperationLogInput): void {
+  db.prepare(
+    `INSERT INTO operation_logs
+     (ts, level, module, account_id, note_id, task_id, event, message, detail_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    new Date().toISOString(),
+    input.level ?? 'info',
+    String(input.module).slice(0, 64),
+    input.accountId ?? null,
+    input.noteId ?? null,
+    input.taskId ?? null,
+    String(input.event).slice(0, 64),
+    String(input.message).slice(0, 1000),
+    input.detail ? JSON.stringify(input.detail).slice(0, 4000) : null
+  );
+}
+
 export interface AccountLogRow {
   readonly id: number;
   readonly ts: string;
@@ -654,6 +707,7 @@ export interface AccountLogRow {
   readonly module: string;
   readonly account_id: number | null;
   readonly note_id: number | null;
+  readonly task_id: number | null;
   readonly event: string;
   readonly message: string;
   readonly detail_json: string | null;
@@ -663,7 +717,7 @@ export interface AccountLogRow {
 export function listAccountLogs(db: Db, accountId: number, limit = 200): readonly AccountLogRow[] {
   return db
     .prepare(
-      `SELECT id, ts, level, module, account_id, note_id, event, message, detail_json
+      `SELECT id, ts, level, module, account_id, note_id, task_id, event, message, detail_json
        FROM operation_logs WHERE account_id = ? ORDER BY ts DESC, id DESC LIMIT ?`
     )
     .all(accountId, clampLimit(limit, 200)) as AccountLogRow[];

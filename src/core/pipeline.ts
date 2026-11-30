@@ -5,6 +5,7 @@ import {
   hasThresholdEvent,
   insertThresholdEvent,
   enqueueNotification,
+  logOperation,
   saveSnapshot,
   setAccountStatus
 } from '../storage/repository';
@@ -68,6 +69,16 @@ export function processBatch(ctx: PipelineContext): PipelineResult {
         taskId
       });
       snapshotsWritten += 1;
+      logOperation(db, {
+        level: 'debug',
+        module: 'Collector',
+        event: 'NOTE_SNAPSHOT',
+        message: `笔记 ${fields.platformNoteId} 采集：浏览 ${fields.views ?? '未知'} / 点赞 ${fields.likes ?? '未知'}`,
+        accountId,
+        noteId: notePk,
+        taskId,
+        detail: { views: fields.views, likes: fields.likes }
+      });
 
       const alreadyReached = hasThresholdEvent(db, notePk);
       const decision = evaluate(
@@ -85,6 +96,15 @@ export function processBatch(ctx: PipelineContext): PipelineResult {
       if (!decision.reached || alreadyReached) continue;
 
       reached += 1;
+      logOperation(db, {
+        module: 'Threshold',
+        event: 'NOTE_REACHED',
+        message: `笔记 ${fields.platformNoteId} 达标（${decision.reason}）：浏览 ${fields.views ?? '未知'} / 点赞 ${fields.likes ?? '未知'}`,
+        accountId,
+        noteId: notePk,
+        taskId,
+        detail: { reason: decision.reason, views: decision.viewsAtReach, likes: decision.likesAtReach }
+      });
       db.prepare("UPDATE notes SET current_status = 'reached', updated_at = ? WHERE id = ?").run(
         now.toISOString(),
         notePk
@@ -123,12 +143,29 @@ export function processBatch(ctx: PipelineContext): PipelineResult {
           scheduledAt: now.toISOString()
         });
         if (queued.created) notificationsCreated += 1;
+        logOperation(db, {
+          module: 'Notification',
+          event: 'NOTIFICATION_QUEUED',
+          message: `阈值通知 ${queued.id} ${queued.created ? '已入队' : '已存在'}`,
+          accountId,
+          noteId: notePk,
+          taskId,
+          detail: { notificationId: queued.id, created: queued.created }
+        });
         db.prepare('UPDATE threshold_events SET notification_id = ? WHERE note_id = ?').run(
           queued.id,
           notePk
         );
       }
     }
+    logOperation(db, {
+      module: 'Pipeline',
+      event: 'BATCH_PROCESSED',
+      message: `批次处理完成：读取 ${batch.notes.length} 篇，写入 ${snapshotsWritten} 条快照，达标 ${reached}，通知 ${notificationsCreated}`,
+      accountId,
+      taskId,
+      detail: { notesSeen: batch.notes.length, snapshotsWritten, reached, notificationsCreated }
+    });
     setAccountStatus(db, accountId, 'active');
     db.prepare(
       'UPDATE accounts SET last_success_at = ?, monitored_note_count = monitored_note_count + ? WHERE id = ?'

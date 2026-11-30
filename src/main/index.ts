@@ -18,6 +18,7 @@ import {
   listAccounts,
   listNotifications,
   listNotesInWindow,
+  logOperation,
   recoverOnStartup,
   seedSettings,
   setAccountLoginStatus,
@@ -150,7 +151,14 @@ function registerIpc(): void {
       : 1;
     const dir = path.join(base, `account_${String(next).padStart(3, '0')}`);
     fs.mkdirSync(dir, { recursive: true });
-    return createAccount(db, nickname, dir);
+    const id = createAccount(db, nickname, dir);
+    logOperation(db, {
+      module: 'Account',
+      event: 'ACCOUNT_CREATED',
+      message: `新增账号 #${id}「${nickname}」`,
+      accountId: id
+    });
+    return id;
   });
 
   ipcMain.handle('accounts:status', (_event, id: number, status: string) => {
@@ -178,6 +186,13 @@ function registerIpc(): void {
       waitTimeoutMs: Math.min(getNumberSetting(db, 'navigation_timeout_ms'), 15_000)
     });
     setAccountLoginStatus(db, id, status);
+    logOperation(db, {
+      module: 'Account',
+      event: 'LOGIN_CHECKED',
+      message: `账号 ${id} 登录检测完成：${status}`,
+      accountId: id,
+      detail: { status }
+    });
     // 登录确认后，新账号即可进入监控（否则 monitor_status=new 会被调度器跳过）。
     if (status === 'logged_in' && account.monitor_status === 'new') {
       setAccountStatus(db, id, 'active');
@@ -191,12 +206,19 @@ function registerIpc(): void {
     const account = listAccounts(db).find((a) => a.id === id);
     if (!account) return false;
     const key = `manual:${id}:${Date.now()}`;
-    return enqueueTask(db, {
+    const created = enqueueTask(db, {
       key,
       accountId: id,
       kind: 'manual_check',
       scheduledAt: new Date().toISOString()
     });
+    logOperation(db, {
+      module: 'Account',
+      event: 'MANUAL_CHECK_QUEUED',
+      message: `账号 ${id} 手动检查${created ? '已入队' : '入队跳过（同键任务已存在）'}`,
+      accountId: id
+    });
+    return created;
   });
 
   ipcMain.handle('settings:get', () => {
@@ -260,11 +282,30 @@ function registerIpc(): void {
 
   ipcMain.handle('accounts:delete', (_event, id: number) => {
     const accountId = positiveInt(id);
-    return accountId === undefined ? false : deleteAccount(db, accountId);
+    const ok = accountId === undefined ? false : deleteAccount(db, accountId);
+    if (ok && accountId !== undefined) {
+      logOperation(db, {
+        level: 'warn',
+        module: 'Account',
+        event: 'ACCOUNT_DELETED',
+        message: `账号 #${accountId} 已软删除，历史数据保留`,
+        accountId
+      });
+    }
+    return ok;
   });
   ipcMain.handle('accounts:updateRemark', (_event, id: number, remark: string | null) => {
     const accountId = positiveInt(id);
-    return accountId === undefined ? false : updateAccountRemark(db, accountId, remark);
+    const ok = accountId === undefined ? false : updateAccountRemark(db, accountId, remark);
+    if (ok && accountId !== undefined) {
+      logOperation(db, {
+        module: 'Account',
+        event: 'ACCOUNT_REMARK_UPDATED',
+        message: `账号 #${accountId} 备注已更新`,
+        accountId
+      });
+    }
+    return ok;
   });
   ipcMain.handle('accounts:logs', (_event, accountId: number) => {
     const id = positiveInt(accountId);
@@ -312,9 +353,21 @@ function registerIpc(): void {
       fs.mkdirSync(dir, { recursive: true });
       const destination = path.join(dir, `manual-backup-${backupStamp()}.db`);
       await db.backup(destination);
+      logOperation(db, {
+        module: 'Database',
+        event: 'DB_BACKUP',
+        message: `数据库备份成功：${destination}`,
+        detail: { path: destination }
+      });
       return { ok: true, path: destination };
     } catch (error) {
-      return { ok: false, error: String(error).slice(0, 200) };
+      const message = String(error).slice(0, 200);
+      try {
+        logOperation(db, { level: 'error', module: 'Database', event: 'DB_BACKUP_FAILED', message });
+      } catch {
+        // 日志失败不影响错误返回
+      }
+      return { ok: false, error: message };
     }
   });
 
@@ -348,9 +401,22 @@ function registerIpc(): void {
       seedSettings(db);
       recoverOnStartup(db, new Date().toISOString());
       startScheduler();
+      logOperation(db, {
+        level: 'warn',
+        module: 'Database',
+        event: 'DB_RESTORE',
+        message: `数据库已从 ${path.basename(source)} 恢复，回滚副本 ${path.basename(safety)}`,
+        detail: { source: path.basename(source), safety: path.basename(safety) }
+      });
       return { ok: true, path: safety };
     } catch (error) {
-      return { ok: false, error: String(error).slice(0, 200) };
+      const message = String(error).slice(0, 200);
+      try {
+        logOperation(db, { level: 'error', module: 'Database', event: 'DB_RESTORE_FAILED', message });
+      } catch {
+        // 日志失败不影响错误返回；恢复失败时旧连接可能已关闭，无法写日志。
+      }
+      return { ok: false, error: message };
     }
   });
 

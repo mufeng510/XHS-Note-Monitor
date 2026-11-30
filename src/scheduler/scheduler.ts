@@ -7,6 +7,7 @@ import {
   getNumberSetting,
   getSetting,
   listAccounts,
+  logOperation,
   setAccountLoginStatus,
   setAccountStatus,
   type AccountRow
@@ -214,6 +215,14 @@ export class Scheduler {
     const claim = claimNextTask(db, now.toISOString());
     if (!claim) return false;
     this.lastStartMs = now.getTime();
+    logOperation(db, {
+      level: 'debug',
+      module: 'Scheduler',
+      event: 'TASK_CLAIMED',
+      message: `任务 ${claim.id}（${claim.taskKey}）开始执行，第 ${claim.attempts} 次`,
+      accountId: claim.accountId,
+      taskId: claim.id
+    });
 
     const account = listAccounts(db).find((a) => a.id === claim.accountId);
     if (!account || account.monitor_status !== 'active') {
@@ -236,6 +245,15 @@ export class Scheduler {
       if (!result.ok) {
         const failure = result.failure;
         const retryable = isRetryable(failure.class) && claim.attempts < claim.maxAttempts;
+        logOperation(db, {
+          level: 'warn',
+          module: 'Scheduler',
+          event: 'TASK_COLLECT_FAILED',
+          message: `任务 ${claim.id} 采集团失败（${failure.class}）：${failure.message}${retryable ? '，将重试' : ''}`,
+          accountId: claim.accountId,
+          taskId: claim.id,
+          detail: { errorType: failure.class, retryable }
+        });
         if (retryable) {
           const backoff = claim.attempts === 1 ? 120_000 : 600_000;
           finishTask(db, claim.id, {
@@ -274,12 +292,29 @@ export class Scheduler {
         notesSeen: outcome.notesSeen,
         snapshotsWritten: outcome.snapshotsWritten
       });
+      logOperation(db, {
+        module: 'Scheduler',
+        event: 'TASK_SUCCEEDED',
+        message: `任务 ${claim.id} 成功：读取 ${outcome.notesSeen} 篇，写入 ${outcome.snapshotsWritten} 条快照`,
+        accountId: claim.accountId,
+        taskId: claim.id,
+        detail: { notesSeen: outcome.notesSeen, snapshotsWritten: outcome.snapshotsWritten }
+      });
       // 采集成功即恢复：processBatch 已把账号置为 active，这里清除异常去重标记。
       clearAccountAnomalyReminder(db, claim.accountId);
       return true;
     } catch (error) {
       const message = String(error).slice(0, 200);
       const retryable = claim.attempts < claim.maxAttempts;
+      logOperation(db, {
+        level: 'error',
+        module: 'Scheduler',
+        event: 'TASK_BROWSER_CRASHED',
+        message: `任务 ${claim.id} 浏览器异常：${message}`,
+        accountId: claim.accountId,
+        taskId: claim.id,
+        detail: { retryable }
+      });
       finishTask(db, claim.id, {
         status: retryable ? 'queued' : 'failed',
         error: message,

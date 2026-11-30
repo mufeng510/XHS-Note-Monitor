@@ -56,3 +56,12 @@
 - **修复**：两个 IPC 统一返回 `{ok:true, path}` / `{ok:false, error}`（含异常捕获）；新增 `tests/ipc-contract.test.ts` 直接守住主进程返回形状，弥补 UI mock 无法发现契约漂移的盲区。
 - **验证**：`npm test` 74/74；重新打包后在桌面会话实测：点击备份显示「备份成功：<路径>」；用刚生成的备份恢复显示「数据库恢复成功，建议重启应用。」，恢复后 11 篇笔记、`login_status=logged_in` 均保留。
 - **适用范围**：凡 UI 用 `{ok,...}` 渲染 IPC 结果，主进程必须返回同一形状；错误路径也要返回对象而不是 throw/`undefined`。
+
+## 2026-11-30 — 操作日志页面恒为空（真实环境实测）
+
+- **现象**：真实环境下「日志」页与账号「日志」弹窗始终显示「暂无日志」；`operation_logs` 表 0 行。
+- **来源**：真实环境完整测试 + 源码核查。
+- **根因**：`operation_logs` 表及读取查询都已实现，但源码中**没有任何写入路径**（只有 `SELECT`），与任务书 §19.8「所有关键操作必须有日志」不符。
+- **修复**：`repository.ts` 新增 `logOperation` 统一写入口（字段长度上限）；账号监控/登录状态变化、登录检测、手动检查入队、账号增删与备注、`db:backup` / `db:restore` 均写日志；采集流水线写 `NOTE_SNAPSHOT`（debug）/ `NOTE_REACHED` / `NOTIFICATION_QUEUED` / `BATCH_PROCESSED`；调度器写 `TASK_CLAIMED` / `TASK_COLLECT_FAILED` / `TASK_SUCCEEDED` / `TASK_BROWSER_CRASHED`。状态未变化时去重，不产生噪音日志。另修复 `listAccountLogs` 的 SELECT 漏掉 `task_id`（类型已声明但查询未取，导致该字段恒为 `undefined`）。
+- **验证**：`npm test` 76/76；真实环境手动检查后日志页显示 `MANUAL_CHECK_QUEUED`、`MONITOR_STATUS_CHANGED`、`TASK_CLAIMED`、`BATCH_PROCESSED`、`TASK_SUCCEEDED`，账号日志弹窗同步可见；无 pageerror。
+- **适用范围**：数据库表已建、UI 已读，但缺少写入方的「僵尸功能」；交付前应对照任务书逐项核查写入路径。

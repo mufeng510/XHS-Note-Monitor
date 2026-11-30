@@ -12,10 +12,10 @@ npm test
 
 | 指标 | 数值 |
 | --- | --- |
-| 测试总数 | 74 |
-| 通过 | 74 |
+| 测试总数 | 76 |
+| 通过 | 76 |
 | 失败 | 0 |
-| 命令输出摘要 | `ℹ tests 74 / ℹ pass 74 / ℹ fail 0`（2026-11-30，含登录态检测 7 项 + IPC 契约 2 项） |
+| 命令输出摘要 | `ℹ tests 76 / ℹ pass 76 / ℹ fail 0`（2026-11-30，含登录态检测 7 项、IPC 契约 2 项、操作日志 2 项） |
 
 ## 覆盖清单
 
@@ -38,6 +38,7 @@ npm test
 - `tests/login-status.test.ts`：**有头 Chromium** 打开本地模拟页，验证 `.note-card` / 创作中心标识 → `logged_in`，扫码登录文案 / passport 跳转 → `expired`，不可访问 / 空白页超时 → `error`；并验证 `setAccountLoginStatus` 持久化后可回读。
 - `tests/ui.test.ts`：新增「检查登录」按钮的 IPC 调用断言与结果文案断言；账号表登录状态列显示中文标签。
 - `tests/ipc-contract.test.ts`：守住 `db:backup` / `db:restore` 返回 `{ok, path, error}` 与 UI 契约一致，并守住 `accounts:checkLogin` 落库路径（2026-11-30 真实环境发现备份误报失败的回归测试）。
+- `tests/operation-log.test.ts`（2026-11-30 新增）：验证 `logOperation` 写入与按账号过滤、状态变更去重，以及采集流水线写入 `NOTE_SNAPSHOT` / `NOTE_REACHED` / `NOTIFICATION_QUEUED` / `BATCH_PROCESSED`。
 - **真实登录实测（修复版打包产物）**：用户在其桌面会话（session 1）人工扫码登录独立 profile；CDP 点击「检查登录」后，UI 从「未知（未检测）」变为「已登录」，结果文案「账号 1 登录状态：已登录。」，数据库 `accounts.login_status = 'logged_in'`。详见 `docs/knowledge/troubleshooting.md`。
 
 ### 自动更新（PASS）
@@ -84,7 +85,7 @@ npm test
 | 通知列表 | PASS | 10 条（9 threshold + 1 account_error） |
 | 数据库备份 / 恢复 | PASS（修复后） | 修复前 UI 误报「备份失败」但文件已生成；修复后显示「备份成功：<路径>」，恢复显示「数据库恢复成功」，恢复后数据与登录态保留 |
 | 渲染进程 pageerror | PASS | 全程 0 条 |
-| 操作日志页面 | **空（已知缺口）** | `operation_logs` 表 0 行：源码中只有读取，没有任何写入路径（任务书 §19.8 要求关键操作有日志）。本轮未实现，未在此次提交范围内。 |
+| 操作日志页面 | PASS（补齐后） | 补齐前 `operation_logs` 表 0 行（只有读取、无写入路径）；补齐后真实环境日志页显示 `MANUAL_CHECK_QUEUED` / `MONITOR_STATUS_CHANGED` / `TASK_CLAIMED` / `BATCH_PROCESSED` / `TASK_SUCCEEDED`，账号「日志」弹窗同步可见。 |
 
 - 测试结束后已把 `monitor_days` 恢复为默认 10。
 - 期间发现并修复了备份/恢复 IPC 返回契约缺陷，见 `docs/knowledge/troubleshooting.md`。
