@@ -12,10 +12,10 @@ npm test
 
 | 指标 | 数值 |
 | --- | --- |
-| 测试总数 | 72 |
-| 通过 | 72 |
+| 测试总数 | 74 |
+| 通过 | 74 |
 | 失败 | 0 |
-| 命令输出摘要 | `ℹ tests 72 / ℹ pass 72 / ℹ fail 0`（2026-11-30，含登录态检测新增 7 项） |
+| 命令输出摘要 | `ℹ tests 74 / ℹ pass 74 / ℹ fail 0`（2026-11-30，含登录态检测 7 项 + IPC 契约 2 项） |
 
 ## 覆盖清单
 
@@ -37,6 +37,7 @@ npm test
 
 - `tests/login-status.test.ts`：**有头 Chromium** 打开本地模拟页，验证 `.note-card` / 创作中心标识 → `logged_in`，扫码登录文案 / passport 跳转 → `expired`，不可访问 / 空白页超时 → `error`；并验证 `setAccountLoginStatus` 持久化后可回读。
 - `tests/ui.test.ts`：新增「检查登录」按钮的 IPC 调用断言与结果文案断言；账号表登录状态列显示中文标签。
+- `tests/ipc-contract.test.ts`：守住 `db:backup` / `db:restore` 返回 `{ok, path, error}` 与 UI 契约一致，并守住 `accounts:checkLogin` 落库路径（2026-11-30 真实环境发现备份误报失败的回归测试）。
 - **真实登录实测（修复版打包产物）**：用户在其桌面会话（session 1）人工扫码登录独立 profile；CDP 点击「检查登录」后，UI 从「未知（未检测）」变为「已登录」，结果文案「账号 1 登录状态：已登录。」，数据库 `accounts.login_status = 'logged_in'`。详见 `docs/knowledge/troubleshooting.md`。
 
 ### 自动更新（PASS）
@@ -65,6 +66,28 @@ npm test
 - GitHub Release v0.2.0 已发布（2026-11-28，CI run `46151965190` 成功，5m7s）：https://github.com/mufeng510/XHS-Note-Monitor/releases/tag/v0.2.0 ，资产 `XHS.Note.Monitor.Setup.0.2.0.exe`（302,258,662 字节）。CI 中 `npm test` 65/65 通过；匿名 API `releases/latest` 返回 `v0.2.0`。
 - **CDP 实测（2026-11-28，开发版 + 重新打包版均 PASS）**：`window.api` 描述符 `configurable:false`（确为 contextBridge 环境）；点击导航按钮后 `section.active` 从 `dashboard` 切到 `accounts`；设置页经真实 IPC 读回阈值 `80`；笔记表格存在；无 pageerror。命令输出摘要：`INITIAL: {"statsFilled":true,"active":"dashboard","apiDescriptor":false}` / `NAV CLICK -> active section: accounts PASS` / `SETTINGS LOADED threshold_views: "80" PASS` / `RESULT: PASS`。
 - **会话隔离（2026-11-30 实测）**：自动化 shell 运行在 session 0（services），用户桌面为 session 1（console/jerry）。从 session 0 启动的 Electron/Chromium 窗口在用户桌面完全不可见；需由用户在 session 1 运行 `run-debug-app.bat`（用 `--remote-debugging-port=9222` 启动修复版），再由 CDP 连接验证。登录账号的真实浏览器同样必须在 session 1 启动才能被用户扫码。
+
+## 真实环境完整测试（2026-11-30，桌面会话 + 修复版打包产物）
+
+用户在 session 1 运行 `run-debug-app.bat` 启动修复版并人工扫码登录；CDP 连接真实 IPC 逐项走查，非 mock。
+
+| 检查项 | 结果 | 证据摘要 |
+| --- | --- | --- |
+| 登录状态修复 | PASS | UI 由「未知（未检测）」→「已登录」，DB `login_status=logged_in` |
+| 恢复账号 + 真实采集 | PASS | `manual_check` 任务 succeeded，`notes_seen=12`；默认 10 天窗口无笔记故落库 0（与历史真实账号验证一致） |
+| 设置监控天数为 365 后再次采集 | PASS | 11 篇笔记 / 11 快照 / 9 达标事件 / 10 通知落库 |
+| 仪表盘 | PASS | 8 项指标渲染：账号总数 1、正常 1、异常 0、监控笔记 11、今日达标 9、累计达标 9、今日通知 10 |
+| 达标笔记列表 / 搜索 / 详情 | PASS | 9 行；搜索过滤生效；详情含浏览量/点赞数 SVG 曲线 |
+| 笔记管理 + 状态筛选 | PASS | 11 行；状态筛选可用 |
+| 数据统计五面板 | PASS | 账号排行 / 浏览 / 点赞 / 每日达标 / 趋势均有真实数据 |
+| 按天数查看（365） | PASS | `2025-12-01 至 2026-11-30，共 11 篇` |
+| 通知列表 | PASS | 10 条（9 threshold + 1 account_error） |
+| 数据库备份 / 恢复 | PASS（修复后） | 修复前 UI 误报「备份失败」但文件已生成；修复后显示「备份成功：<路径>」，恢复显示「数据库恢复成功」，恢复后数据与登录态保留 |
+| 渲染进程 pageerror | PASS | 全程 0 条 |
+| 操作日志页面 | **空（已知缺口）** | `operation_logs` 表 0 行：源码中只有读取，没有任何写入路径（任务书 §19.8 要求关键操作有日志）。本轮未实现，未在此次提交范围内。 |
+
+- 测试结束后已把 `monitor_days` 恢复为默认 10。
+- 期间发现并修复了备份/恢复 IPC 返回契约缺陷，见 `docs/knowledge/troubleshooting.md`。
 
 ## 尚未覆盖 / BLOCKED
 

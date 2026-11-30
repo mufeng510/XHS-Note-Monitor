@@ -307,43 +307,51 @@ function registerIpc(): void {
   });
 
   ipcMain.handle('db:backup', async () => {
-    const dir = backupDir();
-    fs.mkdirSync(dir, { recursive: true });
-    const destination = path.join(dir, `manual-backup-${backupStamp()}.db`);
-    await db.backup(destination);
-    return destination;
+    try {
+      const dir = backupDir();
+      fs.mkdirSync(dir, { recursive: true });
+      const destination = path.join(dir, `manual-backup-${backupStamp()}.db`);
+      await db.backup(destination);
+      return { ok: true, path: destination };
+    } catch (error) {
+      return { ok: false, error: String(error).slice(0, 200) };
+    }
   });
 
   // 破坏性操作：仅由 UI 显式调用；调用前 UI 必须二次确认。
   ipcMain.handle('db:restore', async (_event, backupName: string) => {
-    const dir = backupDir();
-    const source = path.resolve(dir, path.basename(String(backupName)));
-    if (path.dirname(source) !== path.resolve(dir) || !source.endsWith('.db')) {
-      throw new Error('invalid backup file name');
+    try {
+      const dir = backupDir();
+      const source = path.resolve(dir, path.basename(String(backupName)));
+      if (path.dirname(source) !== path.resolve(dir) || !source.endsWith('.db')) {
+        return { ok: false, error: 'invalid backup file name' };
+      }
+      if (!fs.existsSync(source)) return { ok: false, error: 'backup file not found' };
+
+      // 覆盖前先完整备份当前库，便于二次回滚。
+      fs.mkdirSync(dir, { recursive: true });
+      const safety = path.join(dir, `pre-restore-${backupStamp()}.db`);
+      await db.backup(safety);
+
+      scheduler.stop();
+      for (const context of contexts.values()) await context.close().catch(() => undefined);
+      contexts.clear();
+      db.close();
+
+      const file = dbFile();
+      fs.copyFileSync(source, file);
+      for (const suffix of ['-wal', '-shm']) {
+        const sidecar = `${file}${suffix}`;
+        if (fs.existsSync(sidecar)) fs.rmSync(sidecar, { force: true });
+      }
+      db = openDatabase({ filename: file, backupDir: dir });
+      seedSettings(db);
+      recoverOnStartup(db, new Date().toISOString());
+      startScheduler();
+      return { ok: true, path: safety };
+    } catch (error) {
+      return { ok: false, error: String(error).slice(0, 200) };
     }
-    if (!fs.existsSync(source)) throw new Error('backup file not found');
-
-    // 覆盖前先完整备份当前库，便于二次回滚。
-    fs.mkdirSync(dir, { recursive: true });
-    const safety = path.join(dir, `pre-restore-${backupStamp()}.db`);
-    await db.backup(safety);
-
-    scheduler.stop();
-    for (const context of contexts.values()) await context.close().catch(() => undefined);
-    contexts.clear();
-    db.close();
-
-    const file = dbFile();
-    fs.copyFileSync(source, file);
-    for (const suffix of ['-wal', '-shm']) {
-      const sidecar = `${file}${suffix}`;
-      if (fs.existsSync(sidecar)) fs.rmSync(sidecar, { force: true });
-    }
-    db = openDatabase({ filename: file, backupDir: dir });
-    seedSettings(db);
-    recoverOnStartup(db, new Date().toISOString());
-    startScheduler();
-    return safety;
   });
 
   ipcMain.handle('note:open', (_event, url: string) => {
